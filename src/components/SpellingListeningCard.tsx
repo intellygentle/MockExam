@@ -134,7 +134,7 @@ export default function SpellingListeningCard({
     let cancelled = false;
     (async () => {
       try {
-        const name = studentName.trim() || "Anonymous";
+        const name = studentName.trim();
         const res = await fetch(
           `/api/lesson-card/word-vault?drill_set_id=${set.id}&student_name=${encodeURIComponent(name)}`
         );
@@ -228,7 +228,7 @@ export default function SpellingListeningCard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action: "check",
-            studentName: studentName.trim() || "Anonymous",
+            studentName: studentName.trim(),
             schoolName,
             drillSetId: set.id,
             wordId: current.id,
@@ -285,7 +285,7 @@ export default function SpellingListeningCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "record",
-          studentName: studentName.trim() || "Anonymous",
+          studentName: studentName.trim(),
           schoolName,
           drillSetId: set.id,
           results,

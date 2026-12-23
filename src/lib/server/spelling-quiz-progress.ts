@@ -135,7 +135,8 @@ export async function applySpellingRun(
   }
 ): Promise<SpellingRunOutcome> {
   const totalWords = options.totalWords ?? SPELLING_QUIZ_TOTAL_WORDS;
-  const name = (options.studentName || "").trim() || "Anonymous";
+  const name = String(options.studentName || "").trim();
+  if (!name || name.toLowerCase() === "anonymous") throw new Error("Student nickname is required");
   const setId = options.drillSetId;
 
   // Collapse this run's answers to one outcome per word (defensive — a word

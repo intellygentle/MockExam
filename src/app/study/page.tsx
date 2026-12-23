@@ -102,12 +102,13 @@ export default function StudyPage() {
         animate={{ opacity: 1, y: 0 }}
         className="text-center space-y-4"
       >
-        <div className="inline-flex p-4 bg-gradient-to-br from-policeGold/20 to-amber-600/20 rounded-full border border-policeGold/20">
+        <div className="inline-flex p-4 bg-gradient-to-br from-policeGold/25 to-amber-500/10 rounded-2xl border border-policeGold/25 shadow-[0_0_40px_rgba(246,196,83,0.14)]">
           <GraduationCap size={40} className="text-policeGold" />
         </div>
         <div>
+          <p className="section-eyebrow mb-2">Structured notes · Keypoints · Quizzes</p>
           <h1 className="text-4xl sm:text-5xl font-heading font-bold text-white tracking-tight">
-            {mode === "study" ? "Study Hub" : "Practice Hub"}
+            {mode === "study" ? <>Study <span className="text-gradient-gold">Hub</span></> : <>Practice <span className="text-gradient-gold">Hub</span></>}
           </h1>
           <p className="text-white/50 mt-3 text-lg max-w-xl mx-auto">
             {mode === "study"

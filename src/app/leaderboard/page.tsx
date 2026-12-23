@@ -160,10 +160,13 @@ export default function LeaderboardPage() {
   return (
     <div className="space-y-8 px-4 pb-12">
       <header className="mx-auto max-w-2xl text-center space-y-4">
-        <div className="inline-flex justify-center p-4 bg-white/5 rounded-full mb-2">
+        <div className="inline-flex justify-center p-4 bg-gradient-to-br from-policeGold/25 to-amber-500/10 rounded-2xl border border-policeGold/25 shadow-[0_0_40px_rgba(246,196,83,0.14)]">
           <Trophy size={40} className="text-policeGold" />
         </div>
-        <h1 className="text-4xl sm:text-5xl font-heading font-bold text-white tracking-tight">Wall of Honor</h1>
+        <p className="section-eyebrow">Scholars Arena · Top performers</p>
+        <h1 className="text-4xl sm:text-5xl font-heading font-bold tracking-tight">
+          Wall of <span className="text-gradient-gold">Honor</span>
+        </h1>
         <p className="text-white/60 text-lg">Top performing scholars. Keep practicing to secure your spot!</p>
 
         {/* Privacy Notice */}

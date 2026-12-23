@@ -17,7 +17,10 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { action, studentName, schoolName, drillSetId, answers } = body;
 
-    const name = (studentName || "").trim() || "Anonymous";
+    const name = String(studentName || "").trim();
+    if (!name || name.toLowerCase() === "anonymous") {
+      return NextResponse.json({ error: "A saved student nickname is required." }, { status: 400 });
+    }
     const setId = parseInt(String(drillSetId ?? ""), 10);
 
     if (isNaN(setId)) {

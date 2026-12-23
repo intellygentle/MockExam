@@ -1,17 +1,30 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getLessonCard } from "@/lib/server/lesson-cards";
-
-/**
- * Vocabulary card variants tracked as interactive runs (per-word answers,
- * wrong picks, restarts, stage runs) rather than plain completion markers.
- */
-const VOCAB_TRACKED_SLUGS = ["flash", "matching", "blanks", "spelling"];
+import {
+  TRACKED_VOCAB_SLUGS,
+  drillAttemptPercent,
+  getSetItemCount,
+  isDrillAttemptMastered,
+  isLessonCardType,
+  isTrackedVocabCard,
+  isWordVaultCardType,
+  lessonAttemptDurationSeconds,
+  lessonAttemptMastered,
+  lessonAttemptPercent,
+} from "@/lib/server/drill-progress";
 
 /** Distinct-correct count: a word counts once even when answered again
  *  after a restart, and repeat wrong picks don't dilute correctness. */
 const distinctCorrect = (answers: any[]) =>
   new Set((answers || []).filter((a: any) => a.correct).map((a: any) => a.question_id)).size;
+
+/** Nicknames are mandatory: reject blank or legacy "Anonymous" identities. */
+const cleanStudentName = (value: any): string => {
+  const name = String(value ?? "").trim();
+  if (!name || name.toLowerCase() === "anonymous") return "";
+  return name;
+};
 
 export async function POST(req: Request) {
   try {
@@ -24,7 +37,8 @@ export async function POST(req: Request) {
 
     if (action === "start") {
       // Start a new drill attempt
-      const { studentName, schoolName, drillSetId, totalQuestions } = body;
+      const { schoolName, drillSetId, totalQuestions } = body;
+      const studentName = cleanStudentName(body.studentName);
       if (!studentName || !drillSetId) {
         return NextResponse.json({ error: "studentName and drillSetId required" }, { status: 400 });
       }
@@ -98,7 +112,11 @@ export async function POST(req: Request) {
       // correct answer (restarts re-answer words; each word counts once).
       const [{ data: answers }, { data: attemptRow }] = await Promise.all([
         supabase.from("drill_attempt_answers").select("question_id, correct").eq("attempt_id", attemptId),
-        supabase.from("drill_attempts").select("total_questions").eq("id", attemptId).maybeSingle(),
+        supabase
+          .from("drill_attempts")
+          .select("student_name, drill_set_id, total_questions")
+          .eq("id", attemptId)
+          .maybeSingle(),
       ]);
 
       const answered = (answers || []).length;
@@ -121,7 +139,45 @@ export async function POST(req: Request) {
         .eq("id", attemptId);
 
       if (error) throw error;
-      return NextResponse.json({ success: true, mastered });
+
+      // Authoritative try number for this student + card (oldest → newest).
+      let tryNumber = 1;
+      let previousPercentage: number | null = null;
+      if (attemptRow?.student_name && attemptRow?.drill_set_id) {
+        const { count } = await supabase
+          .from("drill_attempts")
+          .select("id", { count: "exact", head: true })
+          .eq("student_name", attemptRow.student_name)
+          .eq("drill_set_id", attemptRow.drill_set_id)
+          .lte("id", attemptId);
+        if (typeof count === "number" && count > 0) tryNumber = count;
+
+        // Score of the most recent earlier try (for improvement feedback).
+        const { data: prev } = await supabase
+          .from("drill_attempts")
+          .select("correct_answers, total_questions")
+          .eq("student_name", attemptRow.student_name)
+          .eq("drill_set_id", attemptRow.drill_set_id)
+          .eq("completed", true)
+          .neq("id", attemptId)
+          .order("id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (prev) {
+          previousPercentage = Math.round(
+            (Number(prev.correct_answers || 0) / Math.max(Number(prev.total_questions || 0), 1)) * 100
+          );
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        mastered,
+        correct,
+        totalQuestions,
+        tryNumber,
+        previousPercentage,
+      });
     }
 
     if (action === "complete_stage") {
@@ -159,7 +215,8 @@ export async function POST(req: Request) {
     }
 
     if (action === "complete_reading") {
-      const { studentName, drillSetId, totalQuestions } = body;
+      const { drillSetId, totalQuestions, schoolName } = body;
+      const studentName = cleanStudentName(body.studentName);
       if (!studentName || !drillSetId) {
         return NextResponse.json({ error: "studentName and drillSetId required" }, { status: 400 });
       }
@@ -167,6 +224,7 @@ export async function POST(req: Request) {
         .from("drill_attempts")
         .insert({
           student_name: studentName,
+          school_name: schoolName || "",
           drill_set_id: drillSetId,
           total_questions: totalQuestions || 1,
           answered_questions: totalQuestions || 1,
@@ -217,9 +275,10 @@ export async function GET(req: Request) {
     const supabaseKey = process.env.SUPABASE_ANON_KEY!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // A completed try is a perfect run. In-progress work is not counted as a try.
-    const isMastered = (a: any) =>
-      !!a.completed && (a.total_questions ?? 0) > 0 && (a.correct_answers ?? 0) >= (a.total_questions ?? 0);
+    // Mastery semantics are shared with /api/drills/sets and /api/stacks:
+    // a finished attempt is mastered only when the attempt row is marked
+    // mastered AND every question was answered correctly.
+    const isMastered = (a: any) => isDrillAttemptMastered(a);
 
     if (drillSetId) {
       // Detailed analytics for one drill set
@@ -232,10 +291,11 @@ export async function GET(req: Request) {
 
       // ── Lesson cards: analytics from capitalization_attempts ──
       const drillCardType = drillSet?.card_type || "quiz";
-      const isLessonCard = drillCardType === "capitalization" || drillCardType === "sentence_types" || drillCardType === "sentence_combining" || drillCardType === "true_false" || drillCardType === "combine_seq" || drillCardType === "error_correction" || drillCardType === "para_gapfill" || drillCardType === "sentence_expansion" || drillCardType === "sentence_expansion_mcq" || drillCardType === "word_table" || drillCardType === "study" || drillCardType === "definition_recall" || drillCardType === "spelling_quiz" || drillCardType === "spelling_dictation" || drillCardType === "spelling_listening" || drillCardType === "spelling_story";
+      const isLessonCard = isLessonCardType(drillCardType);
       if (drillSet && isLessonCard) {
         const cardDef = getLessonCard(drillCardType, drillSet.capitalization_slug);
-        const lineCount = cardDef ? cardDef.questions.length : drillSet.question_count || 1;
+        const lineCount = cardDef ? cardDef.questions.length : getSetItemCount(drillSet, drillCardType);
+        const scoreOf = (a: any) => lessonAttemptPercent(a, drillCardType, lineCount);
 
         const { data: attempts } = await supabase
           .from("capitalization_attempts")
@@ -273,23 +333,27 @@ export async function GET(req: Request) {
           }
         }
 
-        const enrichedAttempts = capAttempts.map((a: any) => {
+        const durationOf = (a: any) => {
+          if (a.completed_at) return lessonAttemptDurationSeconds(a);
           const start = new Date(a.started_at);
-          const end = a.completed_at
-            ? new Date(a.completed_at)
-            : lastActivityByAttempt.get(a.id)
-              ? new Date(lastActivityByAttempt.get(a.id)!)
-              : start;
-          const durationSeconds = Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000));
+          const last = lastActivityByAttempt.get(a.id);
+          const end = last ? new Date(last) : start;
+          return Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000));
+        };
+
+        const enrichedAttempts = capAttempts.map((a: any) => {
+          const isMasteredRow = lessonAttemptMastered(a);
+          const durationSeconds = durationOf(a);
           return {
             ...a,
-            mastered: a.status === "mastered",
-            completed: a.status === "mastered",
+            mastered: isMasteredRow,
+            completed: isMasteredRow,
+            scorePercent: scoreOf(a),
             tryNumber: tryNumberById.get(a.id) || 1,
             startTime: a.started_at,
-            endTime: end.toISOString(),
+            endTime: a.completed_at || lastActivityByAttempt.get(a.id) || a.started_at,
             durationSeconds,
-            quit: a.status !== "mastered",
+            quit: !isMasteredRow,
             submissions: a.submissions_count,
             lines_correct: a.lines_correct,
             total_questions: lineCount,
@@ -317,17 +381,19 @@ export async function GET(req: Request) {
           const stats = studentMap.get(name)!;
           stats.attempts++;
           stats.submissions += a.submissions_count || 0;
-          const pct = (a.lines_correct / Math.max(lineCount, 1)) * 100;
-          if (a.status === "mastered") {
+          const score = scoreOf(a);
+          const isMasteredRow = lessonAttemptMastered(a);
+          if (isMasteredRow) {
             stats.completed++;
-            if (pct > stats.bestScore) {
-              stats.bestScore = Math.round(pct);
-              if (a.completed_at) {
-                stats.bestTime = Math.round((new Date(a.completed_at).getTime() - new Date(a.started_at).getTime()) / 1000);
-              }
+            const duration = durationOf(a);
+            if (score > stats.bestScore) {
+              stats.bestScore = score;
+              stats.bestTime = duration;
+            } else if (score === stats.bestScore && duration > 0 && (stats.bestTime === 0 || duration < stats.bestTime)) {
+              stats.bestTime = duration;
             }
           } else {
-            stats.bestScore = Math.max(stats.bestScore, Math.round(pct));
+            stats.bestScore = Math.max(stats.bestScore, score);
           }
         }
 
@@ -335,19 +401,16 @@ export async function GET(req: Request) {
           const list = byStudent.get(name) || [];
           list.sort((x: any, y: any) => new Date(x.started_at).getTime() - new Date(y.started_at).getTime());
           stats.attemptHistory = list.map((a: any, i: number) => {
-            const isMastered = a.status === "mastered";
-            const duration = a.completed_at
-              ? Math.round((new Date(a.completed_at).getTime() - new Date(a.started_at).getTime()) / 1000)
-              : 0;
+            const isMasteredRow = lessonAttemptMastered(a);
             return {
               tryNumber: i + 1,
-              completed: isMastered,
-              quit: !isMastered,
+              completed: isMasteredRow,
+              quit: !isMasteredRow,
               correctAnswers: a.lines_correct,
               totalQuestions: lineCount,
-              scorePercent: Math.round((a.lines_correct / Math.max(lineCount, 1)) * 100),
-              timeSpentSeconds: duration,
-              mastered: isMastered,
+              scorePercent: scoreOf(a),
+              timeSpentSeconds: durationOf(a),
+              mastered: isMasteredRow,
               submissions: a.submissions_count,
               startedAt: a.started_at,
               completedAt: a.completed_at,
@@ -363,11 +426,11 @@ export async function GET(req: Request) {
         }
 
         const students = Array.from(studentMap.values()).sort((a, b) => b.attempts - a.attempts);
-        const masteredAttempts = capAttempts.filter((a: any) => a.status === "mastered");
+        const masteredAttempts = enrichedAttempts.filter((a: any) => a.mastered);
         const masteredStudents = students.filter((s) => s.mastered).length;
         const totalSubmissions = capAttempts.reduce((sum, a) => sum + (a.submissions_count || 0), 0);
         const avgTime = masteredAttempts.length > 0
-          ? Math.round(masteredAttempts.reduce((sum, a) => sum + (a.completed_at ? Math.round((new Date(a.completed_at).getTime() - new Date(a.started_at).getTime()) / 1000) : 0), 0) / masteredAttempts.length)
+          ? Math.round(masteredAttempts.reduce((sum, a) => sum + (a.durationSeconds || 0), 0) / masteredAttempts.length)
           : 0;
         const quitEnriched = enrichedAttempts.filter((a: any) => !a.mastered);
         const avgQuitTime = quitEnriched.length > 0
@@ -379,13 +442,13 @@ export async function GET(req: Request) {
           summary: {
             totalAttempts: capAttempts.length,
             completedAttempts: masteredAttempts.length,
-            quitAttempts: capAttempts.length - masteredAttempts.length,
+            quitAttempts: quitEnriched.length,
             masteredAttempts: masteredAttempts.length,
             masteredStudents,
             masteryRate: students.length > 0 ? Math.round((masteredStudents / students.length) * 100) : 0,
             avgTimeSeconds: avgTime,
-            avgScorePercent: capAttempts.length > 0
-              ? Math.round(capAttempts.reduce((sum, a) => sum + ((a.lines_correct / Math.max(lineCount, 1)) * 100), 0) / capAttempts.length)
+            avgScorePercent: enrichedAttempts.length > 0
+              ? Math.round(enrichedAttempts.reduce((sum, a) => sum + (a.scorePercent || 0), 0) / enrichedAttempts.length)
               : 0,
             avgQuitTimeSeconds: avgQuitTime,
             avgSubmissions: capAttempts.length > 0 ? Math.round(totalSubmissions / capAttempts.length) : 0,
@@ -401,9 +464,8 @@ export async function GET(req: Request) {
       // row. Spelling Bee stage runs complete via "complete_stage" and never
       // mark the card mastered — the all-stages marker (complete_reading)
       // does. Markers are answer-less and excluded from run history.
-      const isTrackedVocabCard =
-        drillCardType === "vocabulary" && VOCAB_TRACKED_SLUGS.includes((drillSet as any)?.capitalization_slug || "");
-      if (drillSet && isTrackedVocabCard) {
+      const isTrackedVocabCardSet = isTrackedVocabCard(drillCardType, (drillSet as any)?.capitalization_slug);
+      if (drillSet && isTrackedVocabCardSet) {
         const vocabMode = (drillSet as any).capitalization_slug as string;
 
         const [{ data: vocabAttempts }, { data: links }] = await Promise.all([
@@ -601,6 +663,9 @@ export async function GET(req: Request) {
             if (a.scorePercent > stats.bestScore) {
               stats.bestScore = a.scorePercent;
               stats.bestTime = a.durationSeconds || 0;
+            } else if (a.scorePercent === stats.bestScore) {
+              const duration = a.durationSeconds || 0;
+              if (duration > 0 && (stats.bestTime === 0 || duration < stats.bestTime)) stats.bestTime = duration;
             }
           } else {
             stats.bestScore = Math.max(stats.bestScore, a.scorePercent);
@@ -649,12 +714,14 @@ export async function GET(req: Request) {
         const avgTime = completedRuns.length > 0
           ? Math.round(completedRuns.reduce((s: number, a: any) => s + (a.durationSeconds || 0), 0) / completedRuns.length)
           : 0;
-        const avgScore = completedRuns.length > 0
-          ? Math.round(completedRuns.reduce((s: number, a: any) => s + a.scorePercent, 0) / completedRuns.length)
+        const avgScore = enrichedRuns.length > 0
+          ? Math.round(enrichedRuns.reduce((s: number, a: any) => s + a.scorePercent, 0) / enrichedRuns.length)
           : 0;
         const avgQuitTime = quitRuns.length > 0
           ? Math.round(quitRuns.reduce((s: number, a: any) => s + (a.durationSeconds || 0), 0) / quitRuns.length)
           : 0;
+        const masteredAttempts =
+          markers.length + enrichedRuns.filter((a: any) => !!a.mastered).length;
 
         return NextResponse.json({
           drillSet: { ...drillSet, cardType: "vocabulary", vocabMode },
@@ -662,7 +729,7 @@ export async function GET(req: Request) {
             totalAttempts: enrichedRuns.length,
             completedAttempts: completedRuns.length,
             quitAttempts: quitRuns.length,
-            masteredAttempts: enrichedRuns.filter((a: any) => a.mastered).length,
+            masteredAttempts,
             masteredStudents,
             masteryRate: students.length > 0 ? Math.round((masteredStudents / students.length) * 100) : 0,
             avgTimeSeconds: avgTime,
@@ -727,6 +794,7 @@ export async function GET(req: Request) {
         return {
           ...a,
           mastered: isMastered(a),
+          scorePercent: drillAttemptPercent(a),
           tryNumber: tryNumberById.get(a.id) || 1,
           startTime: a.started_at,
           endTime: end.toISOString(),
@@ -756,13 +824,18 @@ export async function GET(req: Request) {
         const stats = studentMap.get(name)!;
         stats.attempts++;
         stats.totalWarnings += a.time_warnings_count || 0;
+        const score = drillAttemptPercent(a);
         if (a.completed) {
           stats.completed++;
-          const pct = (a.correct_answers / Math.max(a.total_questions, 1)) * 100;
-          if (pct > stats.bestScore) {
-            stats.bestScore = Math.round(pct);
-            stats.bestTime = a.time_spent_seconds || 0;
+          const timeSpent = a.time_spent_seconds || 0;
+          if (score > stats.bestScore) {
+            stats.bestScore = score;
+            stats.bestTime = timeSpent;
+          } else if (score === stats.bestScore && timeSpent > 0 && (stats.bestTime === 0 || timeSpent < stats.bestTime)) {
+            stats.bestTime = timeSpent;
           }
+        } else {
+          stats.bestScore = Math.max(stats.bestScore, score);
         }
       }
 
@@ -776,7 +849,7 @@ export async function GET(req: Request) {
           quit: !a.completed,
           correctAnswers: a.correct_answers,
           totalQuestions: a.total_questions,
-          scorePercent: Math.round((a.correct_answers / Math.max(a.total_questions, 1)) * 100),
+          scorePercent: drillAttemptPercent(a),
           timeSpentSeconds: a.time_spent_seconds || 0,
           mastered: isMastered(a),
           startedAt: a.started_at,
@@ -793,15 +866,15 @@ export async function GET(req: Request) {
         .sort((a, b) => b.attempts - a.attempts);
 
       // Summary stats
-       const completedAttempts = (attempts || []).filter((a: any) => isMastered(a));
-      const quitAttempts = (attempts || []).filter((a: any) => !a.completed);
+      const finishedAttempts = (attempts || []).filter((a: any) => !!a.completed);
       const masteredAttempts = (attempts || []).filter((a: any) => isMastered(a));
+      const quitAttempts = (attempts || []).filter((a: any) => !a.completed);
       const masteredStudents = students.filter((s) => s.mastered).length;
-      const avgTime = completedAttempts.length > 0
-        ? Math.round(completedAttempts.reduce((sum: number, a: any) => sum + (a.time_spent_seconds || 0), 0) / completedAttempts.length)
+      const avgTime = finishedAttempts.length > 0
+        ? Math.round(finishedAttempts.reduce((sum: number, a: any) => sum + (a.time_spent_seconds || 0), 0) / finishedAttempts.length)
         : 0;
-      const avgScore = completedAttempts.length > 0
-        ? Math.round(completedAttempts.reduce((sum: number, a: any) => sum + ((a.correct_answers / Math.max(a.total_questions, 1)) * 100), 0) / completedAttempts.length)
+      const avgScore = (attempts || []).length > 0
+        ? Math.round((attempts || []).reduce((sum: number, a: any) => sum + drillAttemptPercent(a), 0) / (attempts || []).length)
         : 0;
       // Average time spent before quitting (incomplete attempts)
       const quitEnriched = enrichedAttempts.filter((a: any) => !a.completed);
@@ -813,7 +886,7 @@ export async function GET(req: Request) {
         drillSet: drillSet || null,
         summary: {
           totalAttempts: (attempts || []).length,
-          completedAttempts: completedAttempts.length,
+          completedAttempts: finishedAttempts.length,
           quitAttempts: quitAttempts.length,
           masteredAttempts: masteredAttempts.length,
           masteredStudents,
@@ -837,22 +910,47 @@ export async function GET(req: Request) {
       (allSets || []).map(async (set: any) => {
         const setCardType = set.card_type || "quiz";
         // Lesson cards track attempts + retries in their own tables
-        if (setCardType === "capitalization" || setCardType === "sentence_types" || setCardType === "sentence_combining" || setCardType === "true_false" || setCardType === "combine_seq" || setCardType === "error_correction" || setCardType === "para_gapfill" || setCardType === "sentence_expansion" || setCardType === "sentence_expansion_mcq" || setCardType === "word_table" || setCardType === "study" || setCardType === "definition_recall" || setCardType === "spelling_quiz" || setCardType === "spelling_dictation" || setCardType === "spelling_listening" || setCardType === "spelling_story") {
-          const cardDef = getLessonCard(setCardType, set.capitalization_slug);
-          const lineCount = cardDef ? cardDef.questions.length : set.question_count || 1;
+        if (isLessonCardType(setCardType)) {
+          const lineCount = getSetItemCount(set, setCardType);
           const { data: attempts } = await supabase
             .from("capitalization_attempts")
-            .select("student_name, status, submissions_count, lines_correct")
+            .select("student_name, status, submissions_count, lines_correct, started_at, completed_at")
             .eq("drill_set_id", set.id);
           const list = attempts || [];
-          const masteredList = list.filter((a: any) => a.status === "mastered");
-          const totalAttempts = list.length;
+          const masteredList = list.filter((a: any) => lessonAttemptMastered(a));
+
+          // Spelling quiz / Word Vault record per-word progress before mastery;
+          // include those students so "started" counts aren't under-reported.
+          let progressStudents: string[] = [];
+          if (setCardType === "spelling_quiz" || isWordVaultCardType(setCardType)) {
+            const table = setCardType === "spelling_quiz" ? "spelling_quiz_word_progress" : "word_vault_progress";
+            try {
+              const { data } = await supabase
+                .from(table)
+                .select("student_name")
+                .eq("drill_set_id", set.id);
+              progressStudents = (data || []).map((r: any) => r.student_name).filter(Boolean);
+            } catch { /* progress table may not exist yet */ }
+          }
+
+          const totalAttempts = setCardType === "spelling_quiz"
+            ? list.reduce((sum: number, a: any) => sum + (a.submissions_count || 0), 0)
+            : list.length;
           const masteredStudents = new Set(masteredList.map((a: any) => a.student_name)).size;
-          const totalStudents = new Set(list.map((a: any) => a.student_name)).size;
+          const totalStudents = new Set([
+            ...list.map((a: any) => a.student_name),
+            ...progressStudents,
+          ]).size;
           const avgScore = list.length > 0
-            ? Math.round(list.reduce((sum, a) => sum + ((a.lines_correct / Math.max(lineCount, 1)) * 100), 0) / list.length)
+            ? Math.round(list.reduce((sum: number, a: any) => sum + lessonAttemptPercent(a, setCardType, lineCount), 0) / list.length)
             : 0;
-          const totalSubmissions = list.reduce((sum, a) => sum + (a.submissions_count || 0), 0);
+          const durations = masteredList
+            .map((a: any) => lessonAttemptDurationSeconds(a))
+            .filter((d: number) => d > 0);
+          const avgTime = durations.length > 0
+            ? Math.round(durations.reduce((sum: number, d: number) => sum + d, 0) / durations.length)
+            : 0;
+          const totalSubmissions = list.reduce((sum: number, a: any) => sum + (a.submissions_count || 0), 0);
           return {
             ...set,
             question_count: lineCount,
@@ -860,18 +958,18 @@ export async function GET(req: Request) {
             completedAttempts: masteredList.length,
             completionRate: totalAttempts > 0 ? Math.round((masteredList.length / totalAttempts) * 100) : 0,
             avgScore,
-            avgTimeSeconds: 0,
+            avgTimeSeconds: avgTime,
             totalWarnings: 0,
             masteredStudents,
             totalStudents,
             masteryRate: totalStudents > 0 ? Math.round((masteredStudents / totalStudents) * 100) : 0,
-            avgSubmissions: totalAttempts > 0 ? Math.round(totalSubmissions / totalAttempts) : 0,
+            avgSubmissions: list.length > 0 ? Math.round(totalSubmissions / list.length) : 0,
           };
         }
 
         // Tracked vocabulary cards: stats from interactive runs (markers
         // excluded so card-completion rows don't skew averages)
-        if (setCardType === "vocabulary" && VOCAB_TRACKED_SLUGS.includes(set.capitalization_slug || "")) {
+        if (isTrackedVocabCard(setCardType, set.capitalization_slug)) {
           const { data: vocabSetsAttempts } = await supabase
             .from("drill_attempts")
             .select("id, student_name, completed, mastered, total_questions, correct_answers, time_spent_seconds, answered_questions")
@@ -894,7 +992,7 @@ export async function GET(req: Request) {
           const totalRuns = runs.length;
           const completionRate = totalRuns > 0 ? Math.round((completedRuns.length / totalRuns) * 100) : 0;
           const avgScore = completedRuns.length > 0
-            ? Math.round(completedRuns.reduce((sum: number, a: any) => sum + ((a.correct_answers / Math.max(a.total_questions, 1)) * 100), 0) / completedRuns.length)
+            ? Math.round(completedRuns.reduce((sum: number, a: any) => sum + drillAttemptPercent(a), 0) / completedRuns.length)
             : 0;
           const avgTime = completedRuns.length > 0
             ? Math.round(completedRuns.reduce((sum: number, a: any) => sum + (a.time_spent_seconds || 0), 0) / completedRuns.length)
@@ -904,7 +1002,10 @@ export async function GET(req: Request) {
             ...markers.map((m: any) => m.student_name),
             ...runs.filter((r: any) => r.mastered).map((r: any) => r.student_name),
           ]).size;
-          const totalStudents = new Set(runs.map((r: any) => r.student_name)).size;
+          const totalStudents = new Set([
+            ...runs.map((r: any) => r.student_name),
+            ...markers.map((m: any) => m.student_name),
+          ]).size;
           return {
             ...set,
             totalAttempts: totalRuns,
@@ -922,14 +1023,14 @@ export async function GET(req: Request) {
 
         const { data: attempts } = await supabase
           .from("drill_attempts")
-          .select("completed, correct_answers, total_questions, time_spent_seconds, time_warnings_count, student_name")
+          .select("completed, mastered, correct_answers, total_questions, time_spent_seconds, time_warnings_count, student_name")
           .eq("drill_set_id", set.id);
 
         const totalAttempts = (attempts || []).length;
         const completed = (attempts || []).filter((a: any) => a.completed);
         const completionRate = totalAttempts > 0 ? Math.round((completed.length / totalAttempts) * 100) : 0;
         const avgScore = completed.length > 0
-          ? Math.round(completed.reduce((sum: number, a: any) => sum + ((a.correct_answers / Math.max(a.total_questions, 1)) * 100), 0) / completed.length)
+          ? Math.round(completed.reduce((sum: number, a: any) => sum + drillAttemptPercent(a), 0) / completed.length)
           : 0;
         const avgTime = completed.length > 0
           ? Math.round(completed.reduce((sum: number, a: any) => sum + (a.time_spent_seconds || 0), 0) / completed.length)
@@ -939,7 +1040,7 @@ export async function GET(req: Request) {
         // Mastery stats: distinct students who mastered the card
         const masteredStudents = new Set(
           (attempts || [])
-            .filter((a: any) => isMastered(a))
+            .filter((a: any) => isDrillAttemptMastered(a))
             .map((a: any) => a.student_name)
         ).size;
         const totalStudents = new Set((attempts || []).map((a: any) => a.student_name)).size;

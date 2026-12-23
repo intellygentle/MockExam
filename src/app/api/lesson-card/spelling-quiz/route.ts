@@ -78,7 +78,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const name = (body.studentName || "").trim() || "Anonymous";
+    const name = String(body.studentName || "").trim();
+    if (!name || name.toLowerCase() === "anonymous") {
+      return NextResponse.json({ error: "A saved student nickname is required." }, { status: 400 });
+    }
     const schoolName = (body.schoolName || "").trim();
     const setId = parseInt(String(body.drillSetId ?? ""), 10);
     const picks = Array.isArray(body.picks) ? body.picks : [];

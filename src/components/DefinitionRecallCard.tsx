@@ -60,7 +60,7 @@ export default function DefinitionRecallCard({ set, studentName, schoolName = ""
     let cancelled = false;
     (async () => {
       try {
-        const name = studentName.trim() || "Anonymous";
+        const name = studentName.trim();
         const res = await fetch(
           `/api/lesson-card/card?drill_set_id=${set.id}&student_name=${encodeURIComponent(name)}`
         );
@@ -133,7 +133,7 @@ export default function DefinitionRecallCard({ set, studentName, schoolName = ""
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          studentName: studentName.trim() || "Anonymous",
+          studentName: studentName.trim(),
           schoolName: schoolName.trim(),
           drillSetId: set.id,
         }),

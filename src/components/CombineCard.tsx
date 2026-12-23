@@ -50,7 +50,7 @@ export default function CombineCard({ set, studentName, onDone }: Props) {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/lesson-card/card?drill_set_id=${set.id}&student_name=${encodeURIComponent(studentName.trim() || "Anonymous")}`);
+        const res = await fetch(`/api/lesson-card/card?drill_set_id=${set.id}&student_name=${encodeURIComponent(studentName.trim())}`);
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error || "Failed to load this card.");

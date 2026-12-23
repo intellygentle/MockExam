@@ -5,7 +5,7 @@
 /* KaTeX styles are imported in layout.tsx */
 
 :root {
-  --bg: #030712;
+  --bg: #050b16;
   --police-blue: #003366;
   --police-gold: #ffd700;
   --police-green: #28a745;
@@ -17,16 +17,18 @@ html {
   overflow-x: hidden;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
 }
 
 body {
-  font-family: var(--font-inter), "Inter", sans-serif;
-  background: linear-gradient(180deg, #000 0%, #030712 60%, #050b1a 100%);
+  font-family: var(--font-jakarta), var(--font-inter), "Inter", sans-serif;
+  background: #050b16;
   min-height: 100vh;
   overflow-x: hidden;
   padding-bottom: var(--safe-area-bottom);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 /* Remove tap highlight on interactive elements */
@@ -44,8 +46,42 @@ button, a, input, textarea, select {
   overflow: hidden !important;
 }
 
-.card {
-  @apply bg-white/5 border border-white/10 shadow-xl shadow-black/40 rounded-3xl p-4 sm:p-6;
+@layer components {
+  .card {
+    @apply bg-white/[0.045] border border-white/10 shadow-xl shadow-black/40 rounded-3xl p-4 sm:p-6 backdrop-blur-xl;
+    background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0));
+  }
+
+  .glass-panel {
+    @apply rounded-3xl border border-white/10 bg-ink-800/70 shadow-2xl shadow-black/50 backdrop-blur-2xl;
+    background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.01));
+  }
+
+  .text-gradient-gold {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(120deg, #ffe4b1 0%, #f6c453 45%, #ffdf9f 100%);
+  }
+
+  .text-gradient-aurora {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(115deg, #dce1ff 0%, #b7c4ff 35%, #7dffc4 100%);
+  }
+
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-policeGold via-amber-300 to-policeGold px-6 py-3 text-sm font-bold text-ink-950 shadow-gold transition hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-policeGold focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-6 py-3 text-sm font-semibold text-white backdrop-blur transition hover:border-white/30 hover:bg-white/10 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950;
+  }
+
+  .section-eyebrow {
+    @apply text-[10px] font-bold uppercase tracking-[0.32em] text-policeGold/80;
+  }
+
+  .aurora-line {
+    background-image: linear-gradient(90deg, transparent, rgba(246, 196, 83, 0.85), rgba(91, 108, 255, 0.75), transparent);
+  }
 }
 
 /* Mobile: tighter card padding */

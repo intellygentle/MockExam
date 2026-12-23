@@ -107,7 +107,8 @@ export async function applyWordVaultResults(
     totalWords: number;
   }
 ): Promise<WordVaultOutcome> {
-  const name = (options.studentName || "").trim() || "Anonymous";
+  const name = String(options.studentName || "").trim();
+  if (!name || name.toLowerCase() === "anonymous") throw new Error("Student nickname is required");
   const setId = options.drillSetId;
 
   const { data: existing, error: readError } = await supabase

@@ -60,7 +60,7 @@ const KEY_ROWS = [
 const stripLabel = (w: string) => w.replace(/\s*\(.*?\)\s*/g, "").trim();
 
 const storageKey = (setId: number, name: string) =>
-  `spelling-progress-${setId}-${(name || "anonymous").trim().toLowerCase()}`;
+  `spelling-progress-${setId}-${name.trim().toLowerCase()}`;
 
 const loadCompleted = (setId: number, name: string): number[] => {
   try {

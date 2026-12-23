@@ -89,7 +89,7 @@ export default function LessonCard({ set, studentName, schoolName, freshStart, o
     let cancelled = false;
     (async () => {
       try {
-        const name = studentName.trim() || "Anonymous";
+        const name = studentName.trim();
         const res = await fetch(`/api/lesson-card/card?drill_set_id=${set.id}&student_name=${encodeURIComponent(name)}`);
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -209,7 +209,7 @@ export default function LessonCard({ set, studentName, schoolName, freshStart, o
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          studentName: studentName.trim() || "Anonymous",
+          studentName: studentName.trim(),
           schoolName: schoolName.trim() || "",
           drillSetId: set.id,
           answers: payload,
@@ -253,7 +253,7 @@ export default function LessonCard({ set, studentName, schoolName, freshStart, o
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "start",
-          studentName: studentName.trim() || "Anonymous",
+          studentName: studentName.trim(),
           schoolName: schoolName.trim() || "",
           drillSetId: set.id,
         }),

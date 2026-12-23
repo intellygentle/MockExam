@@ -108,9 +108,20 @@ export default function PracticePage() {
   }, []);
 
   useEffect(() => {
-    const saved = localStorage.getItem("scholars-arena-name");
+    const rawSaved = localStorage.getItem("scholars-arena-name");
     const savedSchool = localStorage.getItem("scholars-arena-school");
-    if (saved) { setStudentName(saved); setSavedName(saved); loadPracticedSubjects(saved); }
+    const validSaved =
+      rawSaved &&
+      rawSaved.trim().length >= 2 &&
+      rawSaved.trim().toLowerCase() !== "anonymous";
+    if (validSaved) {
+      const clean = rawSaved!.trim().replace(/\s+/g, " ");
+      setStudentName(clean);
+      setSavedName(clean);
+      loadPracticedSubjects(clean);
+    } else if (rawSaved) {
+      localStorage.removeItem("scholars-arena-name");
+    }
     if (savedSchool) { setSchoolName(savedSchool); setSavedSchool(savedSchool); }
     loadData();
   }, [loadPracticedSubjects]);
@@ -233,17 +244,28 @@ export default function PracticePage() {
   };
 
   const proceedToLevelSelect = () => {
-    const name = studentName.trim();
+    const name = studentName.trim().replace(/\s+/g, " ");
     if (!name) { toast.error("Enter a nickname first."); return; }
-    
-    // Save to localStorage
+    if (name.toLowerCase() === "anonymous") {
+      toast.error('Please use your own nickname, not "Anonymous".');
+      return;
+    }
+    if (name.length < 2) { toast.error("Nickname must be at least 2 characters."); return; }
+    if (name.length > 32) { toast.error("Nickname must be 32 characters or fewer."); return; }
+    if (!/^[A-Za-z0-9][A-Za-z0-9 ._'-]*$/.test(name)) {
+      toast.error("Use letters, numbers, spaces, dots, hyphens or underscores.");
+      return;
+    }
+    setStudentName(name);
+
+    // Save to localStorage (nickname is the student's login)
     localStorage.setItem("scholars-arena-name", name);
     setSavedName(name);
     if (schoolName.trim()) {
       localStorage.setItem("scholars-arena-school", schoolName.trim());
       setSavedSchool(schoolName.trim());
     }
-    
+
     loadPracticedSubjects(name);
     toast.success(`Ready, ${name}! Pick your level.`);
     setTimeout(() => {
@@ -507,10 +529,13 @@ export default function PracticePage() {
         {setupStep === "name" && (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-8">
             <div className="text-center space-y-4">
-              <div className="inline-flex p-4 bg-white/5 rounded-full">
+              <div className="inline-flex p-4 bg-gradient-to-br from-policeGold/25 to-amber-500/10 rounded-2xl border border-policeGold/25 shadow-[0_0_40px_rgba(246,196,83,0.14)]">
                 <GraduationCap size={40} className="text-policeGold" />
               </div>
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-heading font-bold text-policeGold">Practice Ground</h1>
+              <p className="section-eyebrow">JSS3 &amp; SS3 · Mock Exam Practice</p>
+              <h1 className="text-3xl sm:text-4xl md:text-5xl font-heading font-bold tracking-tight">
+                Practice <span className="text-gradient-gold">Ground</span>
+              </h1>
               <p className="text-white/60">Enter your nickname and pick your level to get started!</p>
             </div>
 
@@ -536,24 +561,18 @@ export default function PracticePage() {
               {/* Name Status & Suggestions */}
               {nameStatus === "exists" && existingDisplayName && (
                 <motion.div initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}
-                  className="bg-policeRed/10 border border-policeRed/20 rounded-xl p-4">
+                  className="bg-policeGreen/10 border border-policeGreen/25 rounded-xl p-4">
                   <div className="flex items-start gap-2">
-                    <AlertCircle size={16} className="text-policeRed shrink-0 mt-0.5" />
+                    <CheckCircle size={16} className="text-policeGreen shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-sm font-semibold text-policeRed">
-                        "{existingDisplayName}" is already in use
+                      <p className="text-sm font-semibold text-policeGreen">
+                        Welcome back, {existingDisplayName}!
                       </p>
-                      <p className="text-xs text-white/60 mt-1">Try a different nickname:</p>
+                      <p className="text-xs text-white/60 mt-1">
+                        This nickname already has saved progress. Continue below to pick your level.
+                      </p>
                     </div>
                   </div>
-                  {suggestions.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mt-3">
-                      {suggestions.map(s => (
-                        <button key={s} onClick={() => { setStudentName(s); setNameStatus("idle"); setSuggestions([]); }}
-                          className="text-xs px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-white/70 hover:bg-policeGold/20 hover:text-policeGold hover:border-policeGold/30 transition">{s}</button>
-                      ))}
-                    </div>
-                  )}
                 </motion.div>
               )}
 
@@ -588,8 +607,8 @@ export default function PracticePage() {
               </div>
 
               <button onClick={proceedToLevelSelect}
-                className="w-full flex items-center justify-center gap-2 bg-policeGold text-policeBlue font-bold py-3 rounded-xl hover:brightness-110 transition">
-                Choose a Level to Contnue <ArrowRight size={18} />
+                className="btn-gold w-full py-3 text-sm">
+                Choose a Level to Continue <ArrowRight size={18} />
               </button>
 
               {/* Privacy Notice */}

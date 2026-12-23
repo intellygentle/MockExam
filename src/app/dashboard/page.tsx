@@ -194,13 +194,16 @@ export default function DashboardPage() {
     <div className="max-w-4xl mx-auto space-y-8 pb-12">
       {/* ── HEADER ── */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center space-y-4">
-        <div className="inline-flex p-4 bg-white/5 rounded-full">
+        <div className="inline-flex p-4 bg-gradient-to-br from-policeGold/25 to-amber-500/10 rounded-2xl border border-policeGold/25 shadow-[0_0_40px_rgba(246,196,83,0.14)]">
           <BarChart3 size={40} className="text-policeGold" />
         </div>
-        <h1 className="text-4xl sm:text-5xl font-heading font-bold text-white tracking-tight">My Progress</h1>
+        <p className="section-eyebrow">Your learning dashboard</p>
+        <h1 className="text-4xl sm:text-5xl font-heading font-bold tracking-tight">
+          My <span className="text-gradient-gold">Progress</span>
+        </h1>
         <div className="flex items-center justify-center gap-3 flex-wrap">
-          <span className="flex items-center gap-1.5 text-sm bg-white/10 px-4 py-2 rounded-full text-white/80">
-            <User size={14} /> {studentName}
+          <span className="flex items-center gap-1.5 text-sm bg-policeGold/10 border border-policeGold/20 px-4 py-2 rounded-full text-white/85">
+            <User size={14} className="text-policeGold" /> {studentName}
           </span>
           {schoolName && (
             <span className="flex items-center gap-1.5 text-sm bg-white/10 px-4 py-2 rounded-full text-white/60">
@@ -238,22 +241,22 @@ export default function DashboardPage() {
           {/* ── OVERALL STATS CARDS ── */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
             className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-white/5 rounded-2xl p-5 border border-white/10 text-center">
+            <div className="bg-gradient-to-br from-policeGold/10 via-white/[0.04] to-transparent rounded-2xl p-5 border border-policeGold/20 text-center">
               <BrainCircuit size={24} className="text-policeGold mx-auto mb-2" />
               <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Questions Answered</p>
               <p className="text-3xl font-bold text-white">{totalAnswered}</p>
             </div>
-            <div className="bg-white/5 rounded-2xl p-5 border border-white/10 text-center">
+            <div className="bg-gradient-to-br from-emerald-500/10 via-white/[0.04] to-transparent rounded-2xl p-5 border border-emerald-400/20 text-center">
               <CheckCircle size={24} className="text-policeGreen mx-auto mb-2" />
               <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Correct</p>
               <p className="text-3xl font-bold text-policeGreen">{totalCorrect}</p>
             </div>
-            <div className="bg-white/5 rounded-2xl p-5 border border-white/10 text-center">
+            <div className="bg-gradient-to-br from-sky-500/10 via-white/[0.04] to-transparent rounded-2xl p-5 border border-sky-400/20 text-center">
               <Target size={24} className={`mx-auto mb-2 ${getAccuracyColor(overallAccuracy)}`} />
               <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Accuracy</p>
               <p className={`text-3xl font-bold ${getAccuracyColor(overallAccuracy)}`}>{overallAccuracy}%</p>
             </div>
-            <div className="bg-white/5 rounded-2xl p-5 border border-white/10 text-center">
+            <div className="bg-gradient-to-br from-violet-500/10 via-white/[0.04] to-transparent rounded-2xl p-5 border border-violet-400/20 text-center">
               <Award size={24} className="text-policeGold mx-auto mb-2" />
               <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Badges Earned</p>
               <p className="text-3xl font-bold text-policeGold">{allBadges.length}</p>

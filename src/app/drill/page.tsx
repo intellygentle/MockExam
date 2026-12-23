@@ -31,12 +31,24 @@ import confetti from "canvas-confetti";
 type DrillAttemptHistory = {
   tryNumber: number;
   completed: boolean;
+  quit?: boolean;
   correctAnswers: number;
   totalQuestions: number;
   percentage: number;
   timeSpentSeconds: number;
   mastered: boolean;
+  submissions?: number;
+  startedAt?: string | null;
+  completedAt?: string | null;
 };
+
+type CardProgressSummary = {
+  learnedWords: number;
+  totalWords: number;
+  percent: number;
+  mastered: boolean;
+  started: boolean;
+} | null;
 
 type DrillSet = {
   id: number;
@@ -53,7 +65,7 @@ type DrillSet = {
   mastered: boolean;
   attemptHistory: DrillAttemptHistory[];
   bestAttempt: {
-    id: number;
+    id?: number;
     completed: boolean;
     correctAnswers: number;
     totalQuestions: number;
@@ -62,6 +74,9 @@ type DrillSet = {
     submissions?: number;
   } | null;
   totalAttempts: number;
+  completedAttempts?: number;
+  spellingProgress?: CardProgressSummary;
+  wordVaultProgress?: CardProgressSummary;
   created_at: string;
 };
 
@@ -111,15 +126,59 @@ type StackDrillSet = {
   image_url?: string;
   mastered: boolean;
   totalAttempts: number;
+  completedAttempts?: number;
+  attemptHistory?: DrillAttemptHistory[];
+  bestAttempt?: DrillSet["bestAttempt"];
   /** Spelling speed quiz: how many words are learned (correct 3 runs in a row). */
-  spellingProgress?: {
-    learnedWords: number;
-    totalWords: number;
-    percent: number;
-    mastered: boolean;
-    started: boolean;
-  } | null;
+  spellingProgress?: CardProgressSummary;
+  /** Word Vault listening / story: learned words out of 120. */
+  wordVaultProgress?: CardProgressSummary;
 };
+
+/** Nickname login validation — a saved nickname identifies the student. */
+function validateNickname(raw: string): string | null {
+  const name = raw.trim().replace(/\s+/g, " ");
+  if (!name) return "Enter a nickname to continue.";
+  if (name.toLowerCase() === "anonymous") return 'Please use your own nickname, not "Anonymous".';
+  if (name.length < 2) return "Nickname must be at least 2 characters.";
+  if (name.length > 32) return "Nickname must be 32 characters or fewer.";
+  if (!/^[A-Za-z0-9][A-Za-z0-9 ._'-]*$/.test(name)) {
+    return "Use letters, numbers, spaces, dots, hyphens or underscores.";
+  }
+  return null;
+}
+
+function normalizeNickname(raw: string): string {
+  return raw.trim().replace(/\s+/g, " ");
+}
+
+function formatDuration(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds || 0));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function getSetAnalytics(set: {
+  totalAttempts?: number;
+  attemptHistory?: DrillAttemptHistory[];
+  bestAttempt?: DrillSet["bestAttempt"];
+}) {
+  const history = set.attemptHistory ?? [];
+  const completedHistory = history.filter((h) => h.completed);
+  const pool = completedHistory.length > 0 ? completedHistory : history;
+  const bestPct =
+    set.bestAttempt?.percentage ??
+    (history.length > 0 ? Math.max(...history.map((h) => h.percentage)) : 0);
+  const avgPct =
+    pool.length > 0
+      ? Math.round(pool.reduce((sum, h) => sum + h.percentage, 0) / pool.length)
+      : 0;
+  const bestTime = set.bestAttempt?.timeSpentSeconds ?? 0;
+  const last = history.length > 0 ? history[history.length - 1] : null;
+  const attempts = set.totalAttempts ?? history.length;
+  return { history, bestPct, avgPct, bestTime, last, attempts };
+}
 
 type LessonStack = {
   id: number;
@@ -134,6 +193,10 @@ export default function DrillPage() {
   const [studentName, setStudentName] = useState("");
   const [schoolName, setSchoolName] = useState("");
   const [nameSaved, setNameSaved] = useState(false);
+  const [showIdentityEditor, setShowIdentityEditor] = useState(false);
+  const [identityError, setIdentityError] = useState("");
+  const [checkingIdentity, setCheckingIdentity] = useState(false);
+  const [identityNotice, setIdentityNotice] = useState("");
   const [drillSets, setDrillSets] = useState<DrillSet[]>([]);
   const [stacks, setStacks] = useState<LessonStack[]>([]);
   const [expandedStackId, setExpandedStackId] = useState<number | null>(null);
@@ -160,6 +223,9 @@ export default function DrillPage() {
   const [questionTimers, setQuestionTimers] = useState<Map<number, number>>(new Map());
   // Results from attempts completed in this page session (for repractice feedback)
   const [sessionResults, setSessionResults] = useState<{ pct: number }[]>([]);
+  // Authoritative try number / previous score returned when an attempt completes
+  const [resultTryNumber, setResultTryNumber] = useState<number | null>(null);
+  const [resultPrevPct, setResultPrevPct] = useState<number | null>(null);
   // True while a drill is (re)starting — shows a spinner and blocks repeated clicks
   const [startingDrill, setStartingDrill] = useState(false);
   const sessionSetIdRef = useRef<number | null>(null);
@@ -167,13 +233,19 @@ export default function DrillPage() {
   const pendingAnswerRef = useRef<Promise<unknown> | null>(null);
 
   useEffect(() => {
-    const name = localStorage.getItem("scholars-arena-name") || "";
+    const stored = normalizeNickname(localStorage.getItem("scholars-arena-name") || "");
     const school = localStorage.getItem("scholars-arena-school") || "";
-    setStudentName(name);
-    setSchoolName(school);
-    if (name) setNameSaved(true);
-    loadDrillSets();
-    loadStacks();
+    if (stored && !validateNickname(stored)) {
+      setStudentName(stored);
+      setSchoolName(school);
+      setNameSaved(true);
+      loadDrillSets();
+      loadStacks();
+    } else {
+      // Legacy "Anonymous" or empty values are not a valid login.
+      if (stored) localStorage.removeItem("scholars-arena-name");
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -184,7 +256,12 @@ export default function DrillPage() {
   }, []);
 
   const loadDrillSets = async () => {
-    const name = localStorage.getItem("scholars-arena-name") || "";
+    const name = normalizeNickname(localStorage.getItem("scholars-arena-name") || "");
+    if (!name || name.toLowerCase() === "anonymous") {
+      setDrillSets([]);
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch(`/api/drills/sets?student_name=${encodeURIComponent(name)}`);
       if (res.ok) setDrillSets(await res.json());
@@ -193,11 +270,88 @@ export default function DrillPage() {
   };
 
   const loadStacks = async () => {
-    const name = localStorage.getItem("scholars-arena-name") || "";
+    const name = normalizeNickname(localStorage.getItem("scholars-arena-name") || "");
+    if (!name || name.toLowerCase() === "anonymous") {
+      setStacks([]);
+      return;
+    }
     try {
       const res = await fetch(`/api/stacks?student_name=${encodeURIComponent(name)}`);
       if (res.ok) setStacks(await res.json());
     } catch {}
+  };
+
+  // Save the nickname as the student's login. Changing it clears the previous
+  // student's loaded progress and reloads analytics for the new nickname.
+  const saveIdentity = async () => {
+    if (checkingIdentity) return;
+    const cleanName = normalizeNickname(studentName);
+    const cleanSchool = schoolName.trim();
+    const error = validateNickname(cleanName);
+    if (error) {
+      setIdentityError(error);
+      return;
+    }
+    setCheckingIdentity(true);
+    setIdentityError("");
+    setIdentityNotice("");
+    const previous = normalizeNickname(localStorage.getItem("scholars-arena-name") || "");
+
+    // Confirm the nickname is not a duplicate conflict when possible. The
+    // check is advisory only so a temporary network issue never blocks login.
+    try {
+      const res = await fetch("/api/auth/check-name", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: cleanName }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.exists) setIdentityNotice(`Welcome back, ${data.displayName || cleanName}!`);
+      }
+    } catch { /* offline / network issues should not block saving */ }
+
+    localStorage.setItem("scholars-arena-name", cleanName);
+    localStorage.setItem("scholars-arena-school", cleanSchool);
+    setStudentName(cleanName);
+    setSchoolName(cleanSchool);
+    setNameSaved(true);
+    setShowIdentityEditor(false);
+
+    if (previous !== cleanName) {
+      setDrillSets([]);
+      setStacks([]);
+      setLoading(true);
+      setExpandedStackId(null);
+      setSelectedSet(null);
+      setSessionResults([]);
+      sessionSetIdRef.current = null;
+    }
+    await Promise.all([loadDrillSets(), loadStacks()]);
+    setCheckingIdentity(false);
+  };
+
+  // Every drill action requires a saved nickname. Returns the active name or
+  // null (and re-opens the nickname editor) when none is saved.
+  const requireIdentity = (): string | null => {
+    const name = normalizeNickname(studentName || localStorage.getItem("scholars-arena-name") || "");
+    if (!name || validateNickname(name)) {
+      setNameSaved(false);
+      setShowIdentityEditor(true);
+      setIdentityError("Save your nickname before starting a drill.");
+      return null;
+    }
+    localStorage.setItem("scholars-arena-name", name);
+    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (studentName !== name) setStudentName(name);
+    return name;
+  };
+
+  const resetIdentityEditor = () => {
+    setStudentName(normalizeNickname(localStorage.getItem("scholars-arena-name") || ""));
+    setSchoolName(localStorage.getItem("scholars-arena-school") || "");
+    setIdentityError("");
+    setShowIdentityEditor(false);
   };
 
   const loadQuestions = async (setId: number) => {
@@ -240,10 +394,7 @@ export default function DrillPage() {
   };
 
   const handleStartVocab = async (set: DrillSet) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
 
     // Load vocabulary words: question=word, explanation=meaning
@@ -260,10 +411,7 @@ export default function DrillPage() {
   };
 
   const handleStartPassage = async (set: DrillSet) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
 
     // Load passage questions (discussion prompts)
@@ -279,74 +427,50 @@ export default function DrillPage() {
   };
 
   const handleStartLesson = (set: DrillSet, fresh = false) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
     setLessonFresh(fresh);
     setPhase("lesson");
   };
 
   const handleStartCombine = (set: DrillSet) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
     setPhase("combine");
   };
 
   const handleStartParaGapfill = (set: DrillSet) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
     setPhase("para_gapfill");
   };
 
   const handleStartSentenceExpansion = (set: DrillSet) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
     setPhase("sentence_expansion");
   };
 
   const handleStartDefinitionRecall = (set: DrillSet) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
     setPhase("definition_recall");
   };
 
   const handleStartSpellingQuiz = (set: DrillSet) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
     setPhase("spelling_quiz");
   };
 
   const handleStartSpellingListening = (set: DrillSet) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
     setPhase("spelling_listening");
   };
 
   const handleStartSpellingStory = (set: DrillSet) => {
-    const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-    localStorage.setItem("scholars-arena-name", name);
-    setStudentName(name);
-    if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+    if (!requireIdentity()) return;
     setSelectedSet(set);
     setPhase("spelling_story");
   };
@@ -356,13 +480,8 @@ export default function DrillPage() {
     if (!set || startingDrill) return;
     setStartingDrill(true);
     try {
-      if (!studentName.trim() && !localStorage.getItem("scholars-arena-name")) {
-        localStorage.setItem("scholars-arena-name", "Anonymous");
-        setStudentName("Anonymous");
-      }
-      const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-      localStorage.setItem("scholars-arena-name", name);
-      if (schoolName.trim()) localStorage.setItem("scholars-arena-school", schoolName.trim());
+      const name = requireIdentity();
+      if (!name) return;
 
       const qs = await loadQuestions(set.id);
       if (qs.length === 0) {
@@ -377,6 +496,8 @@ export default function DrillPage() {
       setShowWarning(false);
       setShowRules(false);
       setQuestionTimers(new Map());
+      setResultTryNumber(null);
+      setResultPrevPct(null);
 
       // Reset session retry tracking when switching to a different card
       if (sessionSetIdRef.current !== set.id) {
@@ -417,6 +538,7 @@ export default function DrillPage() {
   // (lesson_content → rulesNote) open the study screen first, so the rules
   // are read before the timed questions start. Regular quizzes start directly.
   const handleStartCard = async (set: DrillSet) => {
+    if (!requireIdentity()) return;
     if (getRulesNote(set)) {
       setSelectedSet(set);
       setPhase("rules_study");
@@ -428,16 +550,15 @@ export default function DrillPage() {
   // Read-only study card: record that the notes were studied, then return.
   const handleFinishStudy = async () => {
     if (!selectedSet || startingDrill) return;
+    const activeName = requireIdentity();
+    if (!activeName) return;
     setStartingDrill(true);
     try {
-      const name = studentName.trim() || localStorage.getItem("scholars-arena-name") || "Anonymous";
-      localStorage.setItem("scholars-arena-name", name);
-      setStudentName(name);
       await fetch("/api/lesson-card/study", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          studentName: name,
+          studentName: activeName,
           schoolName: schoolName.trim() || localStorage.getItem("scholars-arena-school") || "",
           drillSetId: selectedSet.id,
         }),
@@ -503,7 +624,7 @@ export default function DrillPage() {
         try {
           // Make sure the last answer is recorded before completing
           if (pendingAnswerRef.current) await pendingAnswerRef.current;
-          await fetch("/api/drills/attempts", {
+          const res = await fetch("/api/drills/attempts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -513,6 +634,12 @@ export default function DrillPage() {
               timeWarningsCount: warningsCount,
             }),
           });
+          if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (typeof data.tryNumber === "number") setResultTryNumber(data.tryNumber);
+            if (typeof data.previousPercentage === "number") setResultPrevPct(data.previousPercentage);
+            else setResultPrevPct(null);
+          }
         } catch {}
       }
 
@@ -599,6 +726,13 @@ export default function DrillPage() {
     set.card_type === "spelling_story";
 
   const lessonBadge = (set: DrillSet) => {
+    // ALOC exam banks are titled "JAMB English — …" / "WAEC Literature — …".
+    if (set.title.startsWith("JAMB ")) {
+      return { label: "📘 JAMB", classes: "bg-blue-500/15 text-blue-300" };
+    }
+    if (set.title.startsWith("WAEC ")) {
+      return { label: "📚 WAEC", classes: "bg-emerald-500/15 text-emerald-300" };
+    }
     if (set.card_type === "capitalization") {
       return { label: "✍️ Capitalization", classes: "bg-violet-500/15 text-violet-300" };
     }
@@ -670,6 +804,93 @@ export default function DrillPage() {
 
   // ── SELECT PHASE ──
   if (phase === "select") {
+    // Mandatory nickname login: no drills are reachable until a nickname is saved.
+    if (!nameSaved) {
+      return (
+        <div className="max-w-2xl mx-auto py-8 sm:py-14">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center space-y-4 mb-8">
+            <div className="inline-flex p-4 bg-gradient-to-br from-policeGold/25 to-amber-500/10 rounded-2xl border border-policeGold/25 shadow-[0_0_40px_rgba(255,215,0,0.12)]">
+              <Flame size={38} className="text-policeGold" />
+            </div>
+            <p className="text-[11px] uppercase tracking-[0.35em] text-policeGold/80 font-semibold">Scholars Arena</p>
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-heading font-bold text-white tracking-tight">
+              Enter the Arena
+            </h1>
+            <p className="text-white/55 max-w-md mx-auto text-sm sm:text-base">
+              Your nickname is your login. Save it once and your drills, scores, and try history follow you every time.
+            </p>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="card relative overflow-hidden border-policeGold/20"
+          >
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-policeGold to-transparent" />
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveIdentity();
+              }}
+              className="space-y-4"
+            >
+              <div className="flex items-center gap-2">
+                <User size={18} className="text-policeGold" />
+                <h2 className="text-lg font-heading font-bold text-white">Choose your nickname</h2>
+              </div>
+              <p className="text-xs text-white/50">
+                Use the same nickname every time so your progress is saved under one identity.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  value={studentName}
+                  onChange={(e) => { setStudentName(e.target.value); if (identityError) setIdentityError(""); }}
+                  placeholder="Your nickname..."
+                  autoFocus
+                  maxLength={32}
+                  autoComplete="nickname"
+                  aria-label="Nickname"
+                  className="flex-1 bg-black/40 border border-white/10 focus:border-policeGold rounded-xl px-4 py-3 text-white outline-none transition"
+                />
+                <input
+                  type="text"
+                  value={schoolName}
+                  onChange={(e) => setSchoolName(e.target.value)}
+                  placeholder="School (optional)"
+                  maxLength={80}
+                  autoComplete="organization"
+                  aria-label="School"
+                  className="flex-1 bg-black/40 border border-white/10 focus:border-policeGold rounded-xl px-4 py-3 text-white outline-none transition"
+                />
+              </div>
+              {identityError && (
+                <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2">
+                  {identityError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={!studentName.trim() || checkingIdentity}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-policeGold via-amber-300 to-policeGold text-policeBlue font-bold hover:brightness-110 transition disabled:opacity-40 disabled:cursor-not-allowed text-sm shadow-[0_10px_30px_-10px_rgba(255,215,0,0.5)]"
+              >
+                {checkingIdentity ? <Loader2 size={16} className="animate-spin" /> : null}
+                {checkingIdentity ? "Checking..." : "Enter the Arena"}
+                {!checkingIdentity && <ArrowRight size={16} />}
+              </button>
+            </form>
+            <div className="mt-4 bg-policeGold/10 border border-policeGold/20 rounded-xl p-3 flex items-start gap-2.5">
+              <Shield size={15} className="text-policeGold shrink-0 mt-0.5" />
+              <p className="text-[11px] text-white/55">
+                Your nickname, time spent, and scores are recorded for each drill set.
+              </p>
+            </div>
+          </motion.div>
+        </div>
+      );
+    }
+
     // Drill sets that already live inside a stack — hide them from "More Drills"
     const stackedIds = new Set(
       stacks.flatMap((s) => s.drillSets.map((d) => d.id))
@@ -690,35 +911,91 @@ export default function DrillPage() {
           </p>
         </motion.div>
 
-        {/* Name section */}
-        {!nameSaved && !studentName.trim() && (
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card space-y-4">
+        {/* Identity bar / change nickname */}
+        {showIdentityEditor ? (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card space-y-4 border-policeGold/30">
             <div className="flex items-center gap-2">
-              <User size={18} className="text-policeGold" />
-              <h2 className="text-lg font-heading font-bold text-white">Who are you?</h2>
+              <PencilLine size={18} className="text-policeGold" />
+              <h2 className="text-lg font-heading font-bold text-white">Change your nickname</h2>
             </div>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <input type="text" value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-                placeholder="Your nickname..."
-                className="flex-1 bg-black/40 border border-white/10 focus:border-policeGold rounded-xl px-4 py-3 text-white outline-none transition" />
-              <input type="text" value={schoolName}
-                onChange={(e) => setSchoolName(e.target.value)}
-                placeholder="School (optional)"
-                className="flex-1 bg-black/40 border border-white/10 focus:border-policeGold rounded-xl px-4 py-3 text-white outline-none transition" />
+            <p className="text-xs text-white/50">
+              Your nickname is your login. Switching it loads the progress saved under the new nickname.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveIdentity();
+              }}
+              className="space-y-3"
+            >
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  value={studentName}
+                  onChange={(e) => { setStudentName(e.target.value); if (identityError) setIdentityError(""); }}
+                  placeholder="Your nickname..."
+                  maxLength={32}
+                  autoFocus
+                  aria-label="Nickname"
+                  className="flex-1 bg-black/40 border border-white/10 focus:border-policeGold rounded-xl px-4 py-3 text-white outline-none transition"
+                />
+                <input
+                  type="text"
+                  value={schoolName}
+                  onChange={(e) => setSchoolName(e.target.value)}
+                  placeholder="School (optional)"
+                  maxLength={80}
+                  aria-label="School"
+                  className="flex-1 bg-black/40 border border-white/10 focus:border-policeGold rounded-xl px-4 py-3 text-white outline-none transition"
+                />
+              </div>
+              {identityError && (
+                <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2">
+                  {identityError}
+                </p>
+              )}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="submit"
+                  disabled={!studentName.trim() || checkingIdentity}
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-policeGold text-policeBlue font-bold hover:brightness-110 transition disabled:opacity-40 disabled:cursor-not-allowed text-sm"
+                >
+                  {checkingIdentity ? <Loader2 size={15} className="animate-spin" /> : <BadgeCheck size={15} />}
+                  {checkingIdentity ? "Saving..." : "Save Nickname"}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetIdentityEditor}
+                  className="px-5 py-2.5 rounded-xl bg-white/10 text-white font-semibold hover:bg-white/20 transition text-sm border border-white/10"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-policeGold to-amber-500 text-policeBlue font-bold flex items-center justify-center text-sm shrink-0 shadow-[0_0_18px_rgba(255,215,0,0.25)]">
+                {studentName.trim()[0]?.toUpperCase() || "S"}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-white truncate">
+                  Welcome back, {studentName.trim()}
+                  {identityNotice ? <span className="ml-2 text-[10px] font-semibold text-policeGold">{identityNotice}</span> : null}
+                </p>
+                <p className="text-[10px] uppercase tracking-widest text-white/40 truncate">
+                  {schoolName.trim() || "Signed in with your nickname"}
+                </p>
+              </div>
             </div>
             <button
-              onClick={() => {
-                if (!studentName.trim()) return;
-                localStorage.setItem("scholars-arena-name", studentName.trim());
-                localStorage.setItem("scholars-arena-school", schoolName.trim());
-                setNameSaved(true);
-              }}
-              disabled={!studentName.trim()}
-              className="w-full py-2.5 rounded-xl bg-policeGold text-policeBlue font-bold hover:brightness-110 transition disabled:opacity-40 disabled:cursor-not-allowed text-sm">
-              Save Name
+              onClick={() => { setIdentityError(""); setShowIdentityEditor(true); }}
+              className="flex items-center gap-1.5 text-xs font-semibold text-white/70 hover:text-policeGold transition px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 hover:border-policeGold/30"
+            >
+              <PencilLine size={13} /> Change
             </button>
-          </motion.div>
+          </div>
         )}
 
         {/* Privacy Notice */}
@@ -771,7 +1048,7 @@ export default function DrillPage() {
                           {stack.icon || "📚"}
                         </div>
                         <div className="min-w-0">
-                          <h3 className="font-bold text-white truncate">{stack.title}</h3>
+                          <h3 className="font-bold text-white leading-snug line-clamp-2">{stack.title}</h3>
                           {stack.description && (
                             <p className="text-xs text-white/50 line-clamp-1">{stack.description}</p>
                           )}
@@ -848,8 +1125,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   handleStartLesson(fullSet);
@@ -858,8 +1135,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   handleStartCombine(fullSet);
@@ -868,8 +1145,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   handleStartParaGapfill(fullSet);
@@ -878,8 +1155,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   handleStartSentenceExpansion(fullSet);
@@ -888,8 +1165,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   handleStartDefinitionRecall(fullSet);
@@ -898,8 +1175,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   handleStartSpellingQuiz(fullSet);
@@ -908,8 +1185,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   handleStartSpellingListening(fullSet);
@@ -918,8 +1195,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   handleStartSpellingStory(fullSet);
@@ -928,8 +1205,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   await handleStartCard(fullSet);
@@ -938,8 +1215,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   await handleStartPassage(fullSet);
@@ -948,8 +1225,8 @@ export default function DrillPage() {
                                   const fullSet: DrillSet = {
                                     ...set,
                                     question_count: set.question_count,
-                                    attemptHistory: [],
-                                    bestAttempt: null,
+                                    attemptHistory: set.attemptHistory ?? [],
+                                    bestAttempt: set.bestAttempt ?? null,
                                     created_at: "",
                                   };
                                   await handleStartVocab(fullSet);
@@ -1091,6 +1368,8 @@ export default function DrillPage() {
                       }
                     </div>
                   )}
+
+                  <SetAnalyticsPanel set={set} />
 
                   {selectedSet?.id === set.id && (
                     <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="mt-4 pt-4 border-t border-white/10">
@@ -1363,6 +1642,7 @@ export default function DrillPage() {
           setSelectedSet(null);
           setVocabWords([]);
           loadDrillSets();
+          loadStacks();
         }}
       />
     );
@@ -1410,6 +1690,7 @@ export default function DrillPage() {
           setSelectedSet(null);
           setPassageQuestions([]);
           loadDrillSets();
+          loadStacks();
         }}
       />
     );
@@ -1429,6 +1710,7 @@ export default function DrillPage() {
           setSelectedSet(null);
           setLessonFresh(false);
           loadDrillSets();
+          loadStacks();
         }}
       />
     );
@@ -1445,6 +1727,7 @@ export default function DrillPage() {
           setPhase("select");
           setSelectedSet(null);
           loadDrillSets();
+          loadStacks();
         }}
       />
     );
@@ -1461,6 +1744,7 @@ export default function DrillPage() {
           setPhase("select");
           setSelectedSet(null);
           loadDrillSets();
+          loadStacks();
         }}
       />
     );
@@ -1477,6 +1761,7 @@ export default function DrillPage() {
           setPhase("select");
           setSelectedSet(null);
           loadDrillSets();
+          loadStacks();
         }}
       />
     );
@@ -1494,6 +1779,7 @@ export default function DrillPage() {
           setPhase("select");
           setSelectedSet(null);
           loadDrillSets();
+          loadStacks();
         }}
       />
     );
@@ -1566,8 +1852,8 @@ export default function DrillPage() {
     // Try counter + improvement comparison against the previous try
     const dbScores = selectedSet?.attemptHistory ?? [];
     const allPct = [...dbScores.map((a) => a.percentage), ...sessionResults.map((r) => r.pct)];
-    const tryNumber = allPct.length;
-    const prevPct = allPct.length >= 2 ? allPct[allPct.length - 2] : null;
+    const tryNumber = resultTryNumber ?? Math.max(allPct.length, 1);
+    const prevPct = resultPrevPct ?? (allPct.length >= 2 ? allPct[allPct.length - 2] : null);
 
     let improvement: { icon: LucideIcon; color: string; title: string; body: string } | null = null;
     if (prevPct !== null) {
@@ -1603,6 +1889,7 @@ export default function DrillPage() {
       sessionSetIdRef.current = null;
       setSessionResults([]);
       loadDrillSets();
+      loadStacks();
     };
 
     return (
@@ -1833,6 +2120,12 @@ function LessonSetCard({
   startingDrill: boolean;
 }) {
   const badge = lessonBadge(set);
+  // ALOC cards are named "<Exam> — <Topic> — Set N (N questions)". Inside the
+  // topic stack the topic is already shown, so display the short set label.
+  const alocSuffix = /^(JAMB|WAEC) /.test(set.title)
+    ? set.title.split(" — ").pop()
+    : null;
+  const displayTitle = alocSuffix || set.title;
 
   return (
       <div
@@ -1850,7 +2143,7 @@ function LessonSetCard({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h4 className="text-sm font-bold text-white truncate">{set.title}</h4>
+            <h4 className="text-sm font-bold text-white truncate">{displayTitle}</h4>
                              {set.mastered && <BadgeCheck size={14} className="text-policeGold shrink-0" />}
           </div>
           <div className="flex items-center gap-2 mt-0.5">
@@ -1911,6 +2204,130 @@ function LessonSetCard({
           )}
         </button>
       </div>
+      <SetAnalyticsPanel set={set} compact />
+    </div>
+  );
+}
+
+// ── PER-STUDENT ANALYTICS (used on stack cards and drill cards) ──
+function TryHistoryChips({ history }: { history: DrillAttemptHistory[] }) {
+  if (!history.length) return null;
+  const recent = history.slice(-6);
+  const hidden = history.length - recent.length;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {hidden > 0 && (
+        <span className="text-[9px] text-white/35 font-semibold">+{hidden} earlier</span>
+      )}
+      {recent.map((h) => (
+        <span
+          key={h.tryNumber}
+          title={`Try ${h.tryNumber}: ${h.percentage}%${h.mastered ? " — mastered" : h.completed ? " — completed" : " — quit/in progress"}`}
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold border ${
+            h.mastered
+              ? "bg-policeGreen/15 text-policeGreen border-policeGreen/30"
+              : h.completed
+                ? "bg-policeGold/10 text-policeGold border-policeGold/25"
+                : "bg-white/5 text-white/50 border-white/10"
+          }`}
+        >
+          {h.mastered && <BadgeCheck size={9} />}
+          Try {h.tryNumber}: {h.percentage}%
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function SetAnalyticsPanel({
+  set,
+  compact = false,
+}: {
+  set: {
+    mastered?: boolean;
+    totalAttempts?: number;
+    attemptHistory?: DrillAttemptHistory[];
+    bestAttempt?: DrillSet["bestAttempt"];
+    spellingProgress?: CardProgressSummary;
+    wordVaultProgress?: CardProgressSummary;
+  };
+  compact?: boolean;
+}) {
+  const { history, bestPct, avgPct, bestTime, attempts } = getSetAnalytics(set);
+  const progress = set.spellingProgress || set.wordVaultProgress || null;
+  const hasAnalytics = attempts > 0 || history.length > 0 || !!set.mastered || !!progress?.started;
+  if (!hasAnalytics) return null;
+
+  const barPct = set.mastered ? 100 : Math.max(0, Math.min(100, bestPct));
+  const progressPct = progress ? progress.percent : barPct;
+
+  return (
+    <div className={`${compact ? "mt-2.5 pt-2.5 border-t border-white/10" : "mt-3"} space-y-2`}>
+      {progress?.started && (
+        <div>
+          <div className="flex items-center justify-between text-[9px] mb-1">
+            <span className="uppercase tracking-widest text-white/40">
+              {progress.mastered ? "Mastered" : "Words learned"}
+            </span>
+            <span className="text-sky-300 font-semibold">
+              {progress.learnedWords}/{progress.totalWords} · {progress.percent}%
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-sky-400 to-policeGold transition-all"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </div>
+      )}
+      {!progress && (
+        <div>
+          <div className="flex items-center justify-between text-[9px] mb-1">
+            <span className="uppercase tracking-widest text-white/40">
+              {set.mastered ? "Mastered" : "Best score"}
+            </span>
+            <span className={set.mastered ? "text-policeGreen font-semibold" : "text-policeGold font-semibold"}>
+              {set.mastered ? "100%" : `${bestPct}%`}
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                set.mastered
+                  ? "bg-gradient-to-r from-policeGreen to-policeGold"
+                  : "bg-gradient-to-r from-policeGold to-amber-400"
+              }`}
+              style={{ width: `${barPct}%` }}
+            />
+          </div>
+        </div>
+      )}
+      <div className="grid grid-cols-3 gap-1.5">
+        <div className="rounded-lg bg-white/5 border border-white/5 px-2 py-1.5 text-center">
+          <p className="text-xs font-bold text-white leading-tight">
+            {attempts > 0 ? attempts : progress?.started ? "—" : 0}
+          </p>
+          <p className="text-[8px] uppercase tracking-widest text-white/40">
+            {attempts === 1 ? "Attempt" : "Attempts"}
+          </p>
+        </div>
+        <div className="rounded-lg bg-white/5 border border-white/5 px-2 py-1.5 text-center">
+          <p className="text-xs font-bold text-policeGold leading-tight">
+            {progress ? `${progress.percent}%` : `${avgPct}%`}
+          </p>
+          <p className="text-[8px] uppercase tracking-widest text-white/40">
+            {progress ? "Learned" : "Avg score"}
+          </p>
+        </div>
+        <div className="rounded-lg bg-white/5 border border-white/5 px-2 py-1.5 text-center">
+          <p className="text-xs font-bold text-white leading-tight">
+            {bestTime > 0 ? formatDuration(bestTime) : set.mastered ? "Done" : "—"}
+          </p>
+          <p className="text-[8px] uppercase tracking-widest text-white/40">Best time</p>
+        </div>
+      </div>
+      {history.length > 0 && <TryHistoryChips history={history} />}
     </div>
   );
 }
