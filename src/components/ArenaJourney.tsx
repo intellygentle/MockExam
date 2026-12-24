@@ -117,71 +117,177 @@ export default function ArenaJourney({
       <div className="mt-5 border-t border-white/10 pt-4">
         <div className="mb-2.5 flex items-center justify-between">
           <h3 className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/55">
-            Promotion gate
+            Stage map
           </h3>
           <span className="text-[10px] text-white/40">
-            {focus.stacksReady}/{focus.stacksTotal} cleared
+            {stages.reduce((total, stage) => total + stage.stacksReady, 0)}/
+            {stages.reduce((total, stage) => total + stage.stacksTotal, 0)} stacks cleared
           </span>
         </div>
 
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {focus.stacks.map((item) => (
-            <li
-              key={item.stack.id}
-              className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
-                item.ready
-                  ? "border-policeGreen/25 bg-policeGreen/5"
-                  : "border-white/10 bg-white/[0.04]"
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-base leading-none" aria-hidden>
-                    {item.stack.icon || "📚"}
-                  </span>
-                  <p className="truncate text-sm font-semibold text-white">{item.stack.title}</p>
-                </div>
-                <div className="mt-1.5 flex items-center gap-2">
+        <div className="space-y-3">
+          {stages.map((stage) => {
+            const isFocus = stage.stage === focus.stage;
+            return (
+              <section
+                key={stage.stage}
+                aria-label={`Stage ${stage.stage} — ${stage.subtitle}`}
+                className={`rounded-2xl border p-3 ${
+                  stage.complete
+                    ? "border-policeGreen/25 bg-policeGreen/[0.05]"
+                    : isFocus
+                      ? "border-policeGold/30 bg-policeGold/[0.05]"
+                      : stage.unlocked
+                        ? "border-white/10 bg-white/[0.03]"
+                        : "border-white/10 bg-white/[0.02]"
+                }`}
+              >
+                <header className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`inline-flex h-6 shrink-0 items-center rounded-lg border px-2 text-[10px] font-bold ${
+                        stage.complete
+                          ? "border-policeGreen/40 bg-policeGreen/15 text-policeGreen"
+                          : isFocus
+                            ? "border-policeGold/50 bg-policeGold/20 text-policeGold"
+                            : stage.unlocked
+                              ? "border-white/15 bg-white/5 text-white/70"
+                              : "border-white/10 bg-white/[0.03] text-white/40"
+                      }`}
+                    >
+                      Stage {stage.stage}
+                    </span>
+                    <h4 className="truncate font-heading text-sm font-bold text-white">
+                      {stage.subtitle}
+                    </h4>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {stage.complete ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-policeGreen/30 bg-policeGreen/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-policeGreen">
+                        <BadgeCheck size={11} aria-hidden /> Cleared
+                      </span>
+                    ) : isFocus ? (
+                      <span className="inline-flex items-center rounded-full border border-policeGold/30 bg-policeGold/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-policeGold">
+                        Current
+                      </span>
+                    ) : stage.unlocked ? (
+                      <span className="inline-flex items-center rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/60">
+                        Open
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/40">
+                        <Lock size={10} aria-hidden /> Locked
+                      </span>
+                    )}
+                    <span className="text-[10px] text-white/40">
+                      {stage.stacksReady}/{stage.stacksTotal} at {PROMOTION_THRESHOLD}%+
+                    </span>
+                  </div>
+                </header>
+
+                <div className="mt-2 flex items-center gap-2">
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
                     <div
                       className={`h-full rounded-full ${
-                        item.ready
+                        stage.complete
                           ? "bg-gradient-to-r from-policeGreen to-policeGold"
-                          : "bg-gradient-to-r from-policeGold to-amber-400"
+                          : stage.unlocked
+                            ? "bg-gradient-to-r from-policeGold to-amber-400"
+                            : "bg-white/20"
                       }`}
-                      style={{ width: `${item.score}%` }}
+                      style={{ width: `${stage.unlocked ? stage.score : 0}%` }}
                     />
                   </div>
-                  <span className={`text-[10px] font-bold ${item.ready ? "text-policeGreen" : "text-policeGold"}`}>
-                    {item.score}%
+                  <span className={`text-[10px] font-semibold ${stage.complete ? "text-policeGreen" : "text-policeGold"}`}>
+                    {stage.score}% stage score
                   </span>
                 </div>
-              </div>
 
-              {item.ready ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-policeGreen/30 bg-policeGreen/10 px-2.5 py-1 text-[10px] font-bold text-policeGreen">
-                  <BadgeCheck size={12} aria-hidden /> Cleared
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onOpenStack(item.stack.id)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-policeGold px-3 py-1.5 text-[11px] font-bold text-policeBlue transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-policeGold"
-                >
-                  {item.attempted ? (
-                    <>
-                      <RotateCcw size={12} aria-hidden /> Retry
-                    </>
-                  ) : (
-                    <>
-                      Start <ChevronRight size={12} aria-hidden />
-                    </>
-                  )}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+                <ul className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                  {stage.stacks.map((item) => (
+                    <li
+                      key={item.stack.id}
+                      className={`flex items-center justify-between gap-3 rounded-xl border p-2.5 ${
+                        stage.unlocked
+                          ? item.ready
+                            ? "border-policeGreen/25 bg-policeGreen/5"
+                            : "border-white/10 bg-white/[0.04]"
+                          : "border-white/10 bg-white/[0.02]"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base leading-none" aria-hidden>
+                            {item.stack.icon || "📚"}
+                          </span>
+                          <p
+                            className={`truncate text-sm font-semibold ${
+                              stage.unlocked ? "text-white" : "text-white/50"
+                            }`}
+                          >
+                            {item.stack.title}
+                          </p>
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className={`h-full rounded-full ${
+                                item.ready
+                                  ? "bg-gradient-to-r from-policeGreen to-policeGold"
+                                  : stage.unlocked
+                                    ? "bg-gradient-to-r from-policeGold to-amber-400"
+                                    : "bg-white/20"
+                              }`}
+                              style={{ width: `${item.score}%` }}
+                            />
+                          </div>
+                          <span
+                            className={`text-[10px] font-bold ${
+                              item.ready
+                                ? "text-policeGreen"
+                                : stage.unlocked
+                                  ? "text-policeGold"
+                                  : "text-white/35"
+                            }`}
+                          >
+                            {item.score}%
+                          </span>
+                        </div>
+                      </div>
+
+                      {!stage.unlocked ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] font-semibold text-white/35">
+                          <Lock size={11} aria-hidden /> Locked
+                        </span>
+                      ) : item.ready ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-policeGreen/30 bg-policeGreen/10 px-2.5 py-1 text-[10px] font-bold text-policeGreen">
+                          <BadgeCheck size={12} aria-hidden /> Cleared
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onOpenStack(item.stack.id)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-policeGold px-3 py-1.5 text-[11px] font-bold text-policeBlue transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-policeGold"
+                        >
+                          {item.attempted ? (
+                            <>
+                              <RotateCcw size={12} aria-hidden /> Retry
+                            </>
+                          ) : (
+                            <>
+                              Start <ChevronRight size={12} aria-hidden />
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       </div>
     </section>
   );
