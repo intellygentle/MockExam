@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:recall": "node --test scripts/subject-recall.test.mjs"
+    "test:recall": "node --test scripts/subject-recall.test.mjs",
+    "test:arena": "node --test scripts/arena-stages.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.99.1",

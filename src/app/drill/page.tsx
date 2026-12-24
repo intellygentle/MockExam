@@ -8,7 +8,7 @@ import {
   Loader2, RotateCcw, BookOpen, BrainCircuit,
   Hourglass, Flame, Sparkles, ChevronRight, ChevronDown,
   TrendingUp, TrendingDown, Minus, BadgeCheck, PencilLine,
-  Layers, PenLine, Crown, Volume2, type LucideIcon
+  Layers, PenLine, Crown, Volume2, Lock, type LucideIcon
 } from "lucide-react";
 import QuestionCard from "@/components/QuestionCard";
 import LessonCard from "@/components/LessonCard";
@@ -25,6 +25,14 @@ import SpellingListeningCard from "@/components/SpellingListeningCard";
 import SpellingStoryCard from "@/components/SpellingStoryCard";
 import RulesStudyScreen from "@/components/RulesStudyScreen";
 import LessonBlocks, { type LessonBlock } from "@/components/LessonBlocks";
+import ArenaJourney from "@/components/ArenaJourney";
+import ArenaInsights from "@/components/ArenaInsights";
+import {
+  PROMOTION_THRESHOLD,
+  buildArenaStages,
+  findCardStack,
+  resolveStackStage,
+} from "@/lib/arena-stages";
 import type { OptionKey, OptionsRecord } from "@/lib/questions";
 import confetti from "canvas-confetti";
 
@@ -185,6 +193,7 @@ type LessonStack = {
   title: string;
   description: string;
   icon: string;
+  stage?: number | null;
   drillSets: StackDrillSet[];
 };
 
@@ -226,6 +235,8 @@ export default function DrillPage() {
   // Authoritative try number / previous score returned when an attempt completes
   const [resultTryNumber, setResultTryNumber] = useState<number | null>(null);
   const [resultPrevPct, setResultPrevPct] = useState<number | null>(null);
+  const [promotionNotice, setPromotionNotice] = useState<string | null>(null);
+  const stageCompletionRef = useRef<number | null>(null);
   // True while a drill is (re)starting — shows a spinner and blocks repeated clicks
   const [startingDrill, setStartingDrill] = useState(false);
   const sessionSetIdRef = useRef<number | null>(null);
@@ -254,6 +265,29 @@ export default function DrillPage() {
       if (warningTimerRef.current) clearInterval(warningTimerRef.current);
     };
   }, []);
+
+  // Celebrate the moment a stage is cleared and the next one unlocks.
+  useEffect(() => {
+    if (!nameSaved || stacks.length === 0) return;
+    const stages = buildArenaStages(stacks);
+    const completed = stages.filter((stage) => stage.complete).length;
+    const previous = stageCompletionRef.current;
+    stageCompletionRef.current = completed;
+    if (previous === null || completed <= previous) return;
+
+    const nextStage = stages.find((stage) => stage.unlocked && !stage.complete);
+    setPromotionNotice(
+      nextStage
+        ? `Stage cleared! Stage ${nextStage.stage} · ${nextStage.subtitle} is now unlocked.`
+        : "Every stage cleared — you've mastered the whole arena ladder!"
+    );
+    confetti({
+      particleCount: 220,
+      spread: 150,
+      origin: { y: 0.55 },
+      colors: ["#FFD700", "#28a745", "#00d4ff", "#ffffff"],
+    });
+  }, [stacks, nameSaved]);
 
   const loadDrillSets = async () => {
     const name = normalizeNickname(localStorage.getItem("scholars-arena-name") || "");
@@ -325,6 +359,8 @@ export default function DrillPage() {
       setExpandedStackId(null);
       setSelectedSet(null);
       setSessionResults([]);
+      setPromotionNotice(null);
+      stageCompletionRef.current = null;
       sessionSetIdRef.current = null;
     }
     await Promise.all([loadDrillSets(), loadStacks()]);
@@ -897,6 +933,19 @@ export default function DrillPage() {
     );
     const unstackedDrillSets = drillSets.filter((s) => !stackedIds.has(s.id));
 
+    const arenaStages = buildArenaStages(stacks);
+    const lockedStageNumbers = new Set(
+      arenaStages.filter((stage) => !stage.unlocked).map((stage) => stage.stage)
+    );
+    const allPracticeCards = [...stacks.flatMap((s) => s.drillSets), ...unstackedDrillSets];
+
+    const focusStack = (stackId: number) => {
+      setExpandedStackId(stackId);
+      window.requestAnimationFrame(() => {
+        document.getElementById(`stack-${stackId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    };
+
     return (
       <div className="max-w-4xl mx-auto space-y-8 py-6">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center space-y-4">
@@ -1007,6 +1056,31 @@ export default function DrillPage() {
           </div>
         </div>
 
+        <ArenaJourney stacks={stacks} onOpenStack={focusStack} />
+
+        {promotionNotice && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-policeGreen/40 bg-gradient-to-r from-policeGreen/20 via-policeGold/10 to-transparent px-4 py-3"
+          >
+            <p className="flex items-center gap-2 text-sm font-bold text-policeGreen">
+              <Crown size={16} aria-hidden className="shrink-0" />
+              {promotionNotice}
+            </p>
+            <button
+              type="button"
+              onClick={() => setPromotionNotice(null)}
+              className="shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white/70 transition hover:bg-white/10 hover:text-white"
+            >
+              Nice!
+            </button>
+          </motion.div>
+        )}
+
+        <ArenaInsights cards={allPracticeCards} />
+
         <RecallStackCard studentName={studentName} schoolName={schoolName} />
 
         {/* ── LESSON STACKS ── */}
@@ -1018,7 +1092,14 @@ export default function DrillPage() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
               {stacks.map((stack) => {
-                const expanded = expandedStackId === stack.id;
+                const stageNumber = resolveStackStage(stack);
+                const stageLocked = lockedStageNumbers.has(stageNumber);
+                const stageSummary = arenaStages.find((s) => s.stage === stageNumber);
+                const stackSummary = stageSummary?.stacks.find((item) => item.stack.id === stack.id);
+                const stackScorePct = stackSummary?.score ?? 0;
+                const stackReady = stackSummary?.ready ?? false;
+                const stackNeedsRetry = !!stackSummary && stackSummary.attempted && !stackSummary.ready;
+                const expanded = !stageLocked && expandedStackId === stack.id;
                 const masteredCount = stack.drillSets.filter((s) => s.mastered).length;
                 const totalCount = stack.drillSets.length;
                 const allMastered = totalCount > 0 && masteredCount === totalCount;
@@ -1026,16 +1107,21 @@ export default function DrillPage() {
                 return (
                   <motion.div
                     key={stack.id}
+                    id={`stack-${stack.id}`}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`card transition-all cursor-pointer ${
+                    className={`card transition-all scroll-mt-28 ${
                       expanded
-                        ? "border-policeGold/50 bg-policeGold/5 shadow-[0_0_20px_rgba(255,215,0,0.1)]"
-                        : allMastered
-                          ? "border-policeGreen/20 bg-policeGreen/5 hover:border-policeGreen/30"
-                          : "hover:border-white/20 hover:bg-white/[0.07]"
+                        ? "border-policeGold/50 bg-policeGold/5 shadow-[0_0_20px_rgba(255,215,0,0.1)] cursor-pointer"
+                        : stageLocked
+                          ? "border-white/10 bg-white/[0.02] opacity-65"
+                          : stackReady
+                            ? "border-policeGreen/20 bg-policeGreen/5 hover:border-policeGreen/30 cursor-pointer"
+                            : "hover:border-white/20 hover:bg-white/[0.07] cursor-pointer"
                     }`}
-                    onClick={() => setExpandedStackId(expanded ? null : stack.id)}
+                    onClick={() => {
+                      if (!stageLocked) setExpandedStackId(expanded ? null : stack.id);
+                    }}
                   >
                     {/* Stack header */}
                     <div className="flex items-start justify-between">
@@ -1052,30 +1138,46 @@ export default function DrillPage() {
                           {stack.description && (
                             <p className="text-xs text-white/50 line-clamp-1">{stack.description}</p>
                           )}
-                          <div className="flex items-center gap-2 mt-1">
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
                             <span className="text-[10px] text-white/40">
                               {totalCount} lesson{totalCount !== 1 ? "s" : ""}
                             </span>
-                            {totalCount > 0 && (
-                              <span className={`text-[10px] font-semibold ${
-                                "text-policeGold"
-                              }`}>
-                                {allMastered ? "Master of Stack" : `${masteredCount}/${totalCount} mastered`}
+                            {stageLocked ? (
+                              <span className="text-[10px] font-semibold text-white/45">
+                                Stage {stageNumber} locked
                               </span>
-                            )}
+                            ) : totalCount > 0 ? (
+                              <>
+                                <span className={`text-[10px] font-semibold ${stackReady ? "text-policeGreen" : "text-policeGold"}`}>
+                                  {stackScorePct}% stack score
+                                </span>
+                                {stackNeedsRetry && (
+                                  <span className="text-[10px] font-semibold text-orange-300">
+                                    Retry to {PROMOTION_THRESHOLD}%
+                                  </span>
+                                )}
+                                <span className="text-[10px] text-white/40">
+                                  {allMastered ? "Master of Stack" : `${masteredCount}/${totalCount} mastered`}
+                                </span>
+                              </>
+                            ) : null}
                           </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                         {allMastered && (
+                         {stackReady && (
                            <Crown size={18} className="text-policeGold" />
                         )}
-                        <ChevronDown
-                          size={16}
-                          className={`text-white/30 transition-transform ${
-                            expanded ? "rotate-180 text-policeGold" : ""
-                          }`}
-                        />
+                        {stageLocked ? (
+                          <Lock size={15} className="text-white/35" />
+                        ) : (
+                          <ChevronDown
+                            size={16}
+                            className={`text-white/30 transition-transform ${
+                              expanded ? "rotate-180 text-policeGold" : ""
+                            }`}
+                          />
+                        )}
                       </div>
                     </div>
 
@@ -1084,10 +1186,10 @@ export default function DrillPage() {
                       <div className="mt-3 w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
                         <motion.div
                           className={`h-full rounded-full ${
-                            allMastered ? "bg-gradient-to-r from-policeGold via-amber-300 to-policeGold" : "bg-gradient-to-r from-policeGold to-amber-400"
+                            stackReady ? "bg-gradient-to-r from-policeGreen via-policeGold to-policeGreen" : "bg-gradient-to-r from-policeGold to-amber-400"
                           }`}
                           initial={{ width: 0 }}
-                          animate={{ width: `${Math.round((masteredCount / totalCount) * 100)}%` }}
+                          animate={{ width: `${stageLocked ? 0 : stackScorePct}%` }}
                           transition={{ duration: 0.5 }}
                         />
                       </div>
@@ -1846,6 +1948,8 @@ export default function DrillPage() {
     const mastered = total > 0 && correctCount === total;
     const percentage = Math.round((correctCount / Math.max(total, 1)) * 100);
     const passed = percentage >= 60;
+    const resultStack = selectedSet ? findCardStack(stacks, selectedSet.id) : null;
+    const promotionCreditEarned = percentage >= PROMOTION_THRESHOLD;
     const targetSeconds = selectedSet ? selectedSet.time_limit_minutes * 60 : 0;
     const isWithinTime = elapsedSeconds <= targetSeconds;
 
@@ -1968,6 +2072,35 @@ export default function DrillPage() {
                 <div>
                   <p className={`text-sm font-bold ${improvement.color}`}>{improvement.title}</p>
                   <p className="text-xs text-white/60 mt-1">{improvement.body}</p>
+                </div>
+              </div>
+            )}
+
+            {/* Arena promotion credit for the stack that holds this card */}
+            {resultStack && (
+              <div
+                className={`rounded-xl p-4 flex items-start gap-3 text-left border ${
+                  promotionCreditEarned
+                    ? "bg-policeGreen/10 border-policeGreen/25"
+                    : "bg-policeGold/10 border-policeGold/25"
+                }`}
+              >
+                {promotionCreditEarned ? (
+                  <BadgeCheck size={18} className="text-policeGreen shrink-0 mt-0.5" />
+                ) : (
+                  <RotateCcw size={18} className="text-policeGold shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <p className={`text-sm font-bold ${promotionCreditEarned ? "text-policeGreen" : "text-policeGold"}`}>
+                    {promotionCreditEarned
+                      ? `Promotion credit secured for ${resultStack.title}`
+                      : `Reach ${PROMOTION_THRESHOLD}% on ${resultStack.title} to earn promotion credit`}
+                  </p>
+                  <p className="text-xs text-white/60 mt-1">
+                    {promotionCreditEarned
+                      ? `Every stack in Stage ${resolveStackStage(resultStack)} needs ${PROMOTION_THRESHOLD}% or better. Check the Arena Journey to see what's left.`
+                      : `Your best attempt counts — retry this card and lift every stack in Stage ${resolveStackStage(resultStack)} to ${PROMOTION_THRESHOLD}% or higher.`}
+                  </p>
                 </div>
               </div>
             )}
@@ -2126,6 +2259,13 @@ function LessonSetCard({
     ? set.title.split(" — ").pop()
     : null;
   const displayTitle = alocSuffix || set.title;
+  const { bestPct, attempts } = getSetAnalytics(set);
+  const cardScore = set.mastered
+    ? 100
+    : set.spellingProgress?.percent ?? set.wordVaultProgress?.percent ?? bestPct;
+  const cardStarted =
+    attempts > 0 || !!set.spellingProgress?.started || !!set.wordVaultProgress?.started;
+  const needsRetry = cardStarted && !set.mastered && cardScore < PROMOTION_THRESHOLD;
 
   return (
       <div
@@ -2155,6 +2295,11 @@ function LessonSetCard({
             <span className="text-[10px] text-white/40">
               {set.card_type === "study" ? "Unit notes" : set.card_type === "definition_recall" ? <>{set.question_count} words • 3 stages</> : set.card_type === "spelling_quiz" ? <>{set.question_count} words • 5 min run{set.spellingProgress ? <> • <span className="text-sky-300">{set.spellingProgress.percent}% learned</span></> : null}</> : set.card_type === "spelling_listening" ? <>{set.question_count} sentences • listen &amp; type</> : set.card_type === "spelling_story" ? <>6 chapters • {set.question_count} gaps</> : <>{set.question_count} {isVocabCard(set) ? (set.capitalization_slug === "spelling" ? "words • 6 stages" : "words") : isPassageCard(set) ? "discussion qs" : isLessonCard(set) ? (set.card_type === "true_false" ? "statements" : set.card_type === "word_table" ? "forms" : set.card_type === "spelling_dictation" ? "words • 6 stages" : "sentences") : "questions"}</>}
             </span>
+            {needsRetry && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-orange-400/30 bg-orange-400/10 px-2 py-0.5 text-[9px] font-bold text-orange-300">
+                <RotateCcw size={9} aria-hidden /> {cardScore}% · retry to {PROMOTION_THRESHOLD}%
+              </span>
+            )}
           </div>
         </div>
         <button
@@ -2195,6 +2340,11 @@ function LessonSetCard({
             <>
               <RotateCcw size={13} />
               {set.capitalization_slug === "spelling" ? "Spell Again" : isVocabCard({ card_type: set.card_type }) ? "Study Again" : isPassageCard({ card_type: set.card_type }) ? "Read Again" : isSentenceExpansionCard({ card_type: set.card_type }) ? "Write Again" : isParaGapfillCard({ card_type: set.card_type }) ? "Practice Again" : isErrorCorrectionCard({ card_type: set.card_type }) ? "Practice Again" : isCombineSeqCard({ card_type: set.card_type }) ? "Practice Again" : isSentenceExpansionMcqCard({ card_type: set.card_type }) ? "Practice Again" : isDefinitionRecallCard({ card_type: set.card_type }) ? "Recall Again" : isSpellingQuizCard({ card_type: set.card_type }) ? "Quiz Again" : isSpellingListeningCard({ card_type: set.card_type }) ? "Listen Again" : isSpellingStoryCard({ card_type: set.card_type }) ? "Listen Again" : isLessonCard({ card_type: set.card_type }) ? "Practice" : hasRulesNote ? "Study Again" : "Retake"}
+            </>
+          ) : needsRetry ? (
+            <>
+              <RotateCcw size={13} />
+              Retry
             </>
           ) : (
             <>
