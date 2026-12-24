@@ -2,6 +2,12 @@
 
 Scholars Arena is a Next.js/React/TypeScript learning platform backed by Supabase.
 
+## Agent skills, MCP, and setup
+
+Read [SKILLS_AND_MCP.md](SKILLS_AND_MCP.md) for the skills, MCP servers
+(Playwright and Stitch), companion CLI tools, and install steps needed to
+reproduce the same agent workflow on a fresh clone.
+
 ## Adding or updating learning topics
 
 Read [RECALL_TOPIC_WORKFLOW.md](RECALL_TOPIC_WORKFLOW.md) before changing live
