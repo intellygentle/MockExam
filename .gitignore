@@ -39,7 +39,8 @@ yarn-error.log*
 .vercel
 
 # data/import files (CSV, PDF, TXT, etc.) not needed for deployment
-/_data/
+/_data/*
+!/_data/transcripts/
 
 # supabase migrations
 supabase/migration-v*.sql
