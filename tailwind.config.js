@@ -28,13 +28,16 @@ module.exports = {
         },
       },
       fontFamily: {
-        sans: ["var(--font-jakarta)", "var(--font-inter)", "sans-serif"],
-        heading: ["var(--font-playfair)", "var(--font-poppins)", "serif"],
-        display: ["var(--font-playfair)", "Georgia", "serif"],
+        sans: ["var(--font-jakarta)", "sans-serif"],
+        heading: ["var(--font-nunito)", "sans-serif"],
+        display: ["var(--font-nunito)", "sans-serif"],
       },
       boxShadow: {
-        gold: "0 18px 50px -18px rgba(246, 196, 83, 0.55)",
+        gold: "0 6px 0 #8f6600, 0 16px 28px rgba(0, 0, 0, 0.36), inset 0 2px 0 rgba(255, 255, 255, 0.75)",
         aurora: "0 30px 80px -30px rgba(91, 108, 255, 0.45)",
+        clay: "0 8px 0 #02060e, 0 24px 44px rgba(0, 0, 0, 0.38), inset 2px 2px 0 rgba(255, 255, 255, 0.09), inset -4px -5px 12px rgba(0, 0, 0, 0.35)",
+        "clay-sm": "0 5px 0 #02060e, 0 14px 24px rgba(0, 0, 0, 0.3), inset 2px 2px 0 rgba(255, 255, 255, 0.1), inset -3px -3px 8px rgba(0, 0, 0, 0.32)",
+        insetClay: "inset 3px 4px 9px rgba(0, 0, 0, 0.46), inset -2px -2px 5px rgba(255, 255, 255, 0.06)",
       },
       keyframes: {
         auroraFloat: {

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import ClayScholarArt from "@/components/ClayScholarArt";
 import {
   ArrowRight,
   Award,
@@ -155,70 +156,91 @@ export default function HomePage() {
   return (
     <div className="relative space-y-20 pb-10 sm:space-y-28">
       {/* ── HERO ── */}
-      <section className="relative pt-4 sm:pt-8">
-        <div className="grid items-center gap-10 lg:grid-cols-[1.08fr_0.92fr] lg:gap-12">
+      <section className="relative pt-4 sm:pt-6">
+        <div className="grid items-center gap-10 lg:grid-cols-[1fr_1.04fr] lg:gap-12">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
             className="space-y-7"
           >
-            <div className="inline-flex items-center gap-2 rounded-full border border-policeGold/25 bg-policeGold/10 px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.24em] text-policeGold">
-              <Sparkles size={13} /> JSS3 &amp; SS3 · WAEC · NECO · Basic Education
+            <div className="clay-chip">
+              <Sparkles size={14} aria-hidden="true" /> JSS3 &amp; SS3 · WAEC · NECO
             </div>
 
-            <h1 className="font-display text-5xl font-bold leading-[1.04] tracking-tight text-white sm:text-6xl lg:text-7xl">
-              Study sharper.
+            <h1 className="max-w-xl font-display text-5xl font-black leading-[0.98] tracking-[-0.045em] text-white sm:text-6xl lg:text-7xl">
+              Explore.
               <br />
-              Enter the <span className="text-gradient-gold">Arena.</span>
+              Master <span className="text-gradient-gold">skills.</span>
             </h1>
 
-            <p className="max-w-xl text-base leading-relaxed text-white/65 sm:text-lg">
-              Master past questions with timed drills, instant step-by-step explanations,
-              structured subject notes, and active recall — built in one focused space for
-              Nigerian secondary school scholars.
+            <p className="max-w-xl text-base font-medium leading-relaxed text-white/65 sm:text-lg">
+              Practice past questions, run timed drills, read structured notes, and lock
+              learning in with active recall — all in one playful arena built for Nigerian
+              secondary school scholars.
             </p>
 
             <div className="flex flex-col gap-3 sm:flex-row">
               <Link href="/practice" className="btn-gold w-full sm:w-auto">
-                Start practicing <ArrowRight size={17} />
+                Start practicing <ArrowRight size={17} aria-hidden="true" />
               </Link>
               <Link href="/drill" className="btn-ghost w-full sm:w-auto">
-                <Zap size={17} className="text-policeGold" /> Open the Arena
+                <Zap size={17} className="text-policeGold" aria-hidden="true" /> Open the Arena
               </Link>
             </div>
 
-            <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-xs text-white/45">
+            <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-xs font-semibold text-white/50">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={14} className="text-emerald-300" /> No password
+                <CheckCircle2 size={14} className="text-emerald-300" aria-hidden="true" /> No password
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={14} className="text-emerald-300" /> Saved nickname login
+                <CheckCircle2 size={14} className="text-emerald-300" aria-hidden="true" /> Saved nickname login
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={14} className="text-emerald-300" /> Progress tied to you
+                <CheckCircle2 size={14} className="text-emerald-300" aria-hidden="true" /> Progress tied to you
               </span>
             </div>
           </motion.div>
 
-          {/* Nickname login + arena preview */}
+          {/* 3D hero stage + nickname login */}
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.12 }}
-            className="space-y-4"
+            className="space-y-5"
           >
-            <div className="glass-panel relative overflow-hidden p-5 sm:p-6">
-              <div className="absolute inset-x-0 top-0 h-px aurora-line" />
+            <div className="clay-scene p-3 sm:p-4">
+              <div className="pointer-events-none absolute left-5 top-5 z-10">
+                <span className="clay-chip">
+                  <Sparkles size={13} aria-hidden="true" /> Learn in 3D
+                </span>
+              </div>
+              <div className="pointer-events-none absolute right-5 top-7 z-10 hidden sm:block">
+                <span className="clay-card-soft inline-flex items-center gap-2 px-3 py-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-emerald-200">
+                  <Target size={13} aria-hidden="true" /> Notes · Drills · Recall
+                </span>
+              </div>
+              <div className="relative mx-auto h-[350px] w-full max-w-[520px] sm:h-[410px]">
+                <ClayScholarArt />
+              </div>
+              <div className="absolute bottom-5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
+                <span className="clay-chip border-emerald-400/20 bg-emerald-400/10 text-emerald-100">
+                  <CheckCircle2 size={13} aria-hidden="true" /> Practice that sticks
+                </span>
+              </div>
+            </div>
+
+            <div className="clay-surface relative overflow-hidden p-5 sm:p-6">
+              <div className="absolute inset-x-8 top-0 h-px aurora-line" />
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <p className="section-eyebrow">Your nickname · your login</p>
-                  <h2 className="mt-1 font-heading text-xl font-bold text-white">
+                  <h2 className="mt-1 font-heading text-xl font-extrabold text-white">
                     {savedName && !editing ? "Welcome back, scholar" : "Save & enter"}
                   </h2>
                 </div>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-policeGold/25 to-amber-600/10 text-policeGold">
-                  {savedName && !editing ? <ShieldCheck size={20} /> : <User size={20} />}
+                <div className="clay-icon h-11 w-11 rounded-2xl text-policeGold">
+                  {savedName && !editing ? <ShieldCheck size={20} aria-hidden="true" /> : <User size={20} aria-hidden="true" />}
                 </div>
               </div>
 
@@ -262,7 +284,7 @@ export default function HomePage() {
                       placeholder="e.g. Adaora_SS3"
                       maxLength={32}
                       autoComplete="nickname"
-                      className="w-full rounded-xl border border-white/10 bg-black/35 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-policeGold/70 focus:ring-2 focus:ring-policeGold/15"
+                      className="clay-input px-4 py-3 text-sm"
                     />
                   </div>
                   <div>
@@ -277,7 +299,7 @@ export default function HomePage() {
                       placeholder="Your school"
                       maxLength={80}
                       autoComplete="organization"
-                      className="w-full rounded-xl border border-white/10 bg-black/35 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-policeGold/70 focus:ring-2 focus:ring-policeGold/15"
+                      className="clay-input px-4 py-3 text-sm"
                     />
                   </div>
                   {error && (
@@ -305,33 +327,33 @@ export default function HomePage() {
             </div>
 
             {/* Arena preview card (illustrative product UI, no live stats) */}
-            <div className="card relative overflow-hidden p-4 sm:p-5">
+            <div className="clay-card-soft relative overflow-hidden p-4 sm:p-5">
               <div className="mb-3 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.18em] text-emerald-200">
-                  <Target size={11} /> Arena preview
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.18em] text-emerald-200">
+                  <Target size={11} aria-hidden="true" /> Arena preview
                 </span>
-                <span className="inline-flex items-center gap-1 text-[10px] text-white/40">
-                  <Timer size={12} className="text-policeGold" /> Timed drill
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-white/45">
+                  <Timer size={12} className="text-policeGold" aria-hidden="true" /> Timed drill
                 </span>
               </div>
-              <p className="rounded-xl border border-white/10 bg-black/25 p-3.5 font-mono text-xs leading-relaxed text-white/80">
+              <p className="rounded-2xl border border-white/10 bg-[#060e1b] p-3.5 font-mono text-xs leading-relaxed text-white/80 shadow-[inset_3px_4px_9px_rgba(0,0,0,0.5)]">
                 If y = 3x² − 4x + 7, find dy/dx at x = 2.
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
-                <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-white/65">A. 6</div>
-                <div className="flex items-center justify-between rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 font-semibold text-emerald-200">
-                  B. 8 <CheckCircle2 size={13} />
+                <div className="clay-card-soft rounded-2xl px-3 py-2 text-white/65">A. 6</div>
+                <div className="flex items-center justify-between rounded-2xl border-2 border-emerald-400/30 bg-emerald-400/10 px-3 py-2 font-bold text-emerald-200 shadow-[inset_2px_2px_0_rgba(255,255,255,0.08),0_4px_0_#052117]">
+                  B. 8 <CheckCircle2 size={13} aria-hidden="true" />
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider text-white/50">
-                  <BrainCircuit size={11} className="text-sky-300" /> Instant explanation
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white/55">
+                  <BrainCircuit size={11} className="text-sky-300" aria-hidden="true" /> Instant explanation
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider text-white/50">
-                  <Layers size={11} className="text-policeGold" /> Try history
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white/55">
+                  <Layers size={11} className="text-policeGold" aria-hidden="true" /> Try history
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider text-white/50">
-                  <Trophy size={11} className="text-emerald-300" /> Card mastery
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white/55">
+                  <Trophy size={11} className="text-emerald-300" aria-hidden="true" /> Card mastery
                 </span>
               </div>
             </div>
@@ -348,10 +370,12 @@ export default function HomePage() {
           {facts.map((fact) => (
             <div
               key={fact.label}
-              className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3 backdrop-blur"
+              className="clay-card-soft flex items-center gap-3 rounded-[1.35rem] px-4 py-3.5"
             >
-              <fact.icon size={17} className="shrink-0 text-policeGold" />
-              <span className="text-xs font-semibold text-white/70">{fact.label}</span>
+              <span className="clay-icon h-9 w-9 shrink-0 rounded-xl text-policeGold">
+                <fact.icon size={17} aria-hidden="true" />
+              </span>
+              <span className="text-xs font-bold text-white/75">{fact.label}</span>
             </div>
           ))}
         </motion.div>
@@ -361,16 +385,16 @@ export default function HomePage() {
       <section className="space-y-8">
         <div className="max-w-2xl space-y-3">
           <p className="section-eyebrow">The Arena Toolkit</p>
-          <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <h2 className="font-display text-3xl font-black tracking-tight text-white sm:text-4xl">
             Everything required for exam mastery
           </h2>
-          <p className="text-sm leading-relaxed text-white/55 sm:text-base">
+          <p className="text-sm font-medium leading-relaxed text-white/60 sm:text-base">
             Designed around how high-scoring candidates revise: rapid diagnostics, timed
             execution, and active memory recall.
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {toolkit.map((item, index) => (
             <motion.article
               key={item.title}
@@ -378,54 +402,54 @@ export default function HomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-60px" }}
               transition={{ duration: 0.4, delay: index * 0.05 }}
-              className="group relative overflow-hidden rounded-3xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-xl transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.06]"
+              className="clay-card group overflow-hidden p-5 transition-all duration-200 hover:-translate-y-2 hover:border-policeGold/25"
             >
-              <div className="mb-4 flex items-center justify-between">
-                <div className={`flex h-11 w-11 items-center justify-center rounded-2xl border bg-gradient-to-br ${item.accent}`}>
-                  <item.icon size={20} />
-                </div>
-                <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/35">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <span className={`clay-icon h-12 w-12 rounded-2xl border bg-gradient-to-br ${item.accent}`}>
+                  <item.icon size={21} aria-hidden="true" />
+                </span>
+                <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-white/45">
                   {item.tag}
                 </span>
               </div>
-              <h3 className="font-heading text-lg font-bold text-white">{item.title}</h3>
-              <p className="mt-2 text-xs leading-relaxed text-white/55">{item.description}</p>
+              <h3 className="font-heading text-lg font-extrabold text-white">{item.title}</h3>
+              <p className="mt-2 text-xs font-medium leading-relaxed text-white/60">{item.description}</p>
             </motion.article>
           ))}
         </div>
       </section>
 
       {/* ── TRACKS ── */}
-      <section className="grid gap-4 lg:grid-cols-2">
+      <section className="grid gap-5 lg:grid-cols-2">
         <Link
           href="/practice?level=jss3"
-          className="group relative overflow-hidden rounded-3xl border border-emerald-400/20 bg-gradient-to-br from-emerald-500/15 via-ink-800/70 to-ink-900/80 p-6 transition hover:border-emerald-300/40 sm:p-8"
+          className="clay-track-panel group p-6 sm:p-8"
         >
-          <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-emerald-400/10 blur-3xl transition group-hover:bg-emerald-400/20" />
-          <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-emerald-200/80">Junior Secondary</p>
-          <h3 className="mt-2 font-display text-3xl font-bold text-white">JSS3 — Basic Education</h3>
-          <p className="mt-3 max-w-md text-sm leading-relaxed text-white/60">
+          <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-400/15 blur-3xl transition group-hover:bg-emerald-400/25" />
+          <span className="clay-chip border-emerald-400/25 bg-emerald-400/10 text-emerald-200">Junior Secondary</span>
+          <h3 className="mt-5 font-display text-3xl font-black text-white">JSS3 — Basic Education</h3>
+          <p className="mt-3 max-w-md text-sm font-medium leading-relaxed text-white/60">
             Build rock-solid fundamentals across Mathematics, English Studies, Basic Science,
             and Civic Education for BECE success.
           </p>
-          <span className="mt-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-emerald-200 transition group-hover:gap-3">
-            Explore JSS3 Track <ArrowRight size={15} />
+          <span className="mt-6 inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-emerald-200 transition group-hover:gap-3">
+            Explore JSS3 Track <ArrowRight size={15} aria-hidden="true" />
           </span>
         </Link>
 
         <Link
           href="/practice?level=ss3"
-          className="group relative overflow-hidden rounded-3xl border border-policeGold/25 bg-gradient-to-br from-policeGold/15 via-ink-800/70 to-ink-900/80 p-6 transition hover:border-policeGold/50 sm:p-8"
+          className="clay-track-panel group p-6 sm:p-8"
         >
-          <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-policeGold/10 blur-3xl transition group-hover:bg-policeGold/20" />
-          <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-policeGold/85">Senior Secondary</p>
-          <h3 className="mt-2 font-display text-3xl font-bold text-white">SS3 — WAEC &amp; NECO</h3>
-          <p className="mt-3 max-w-md text-sm leading-relaxed text-white/60">
+          <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-policeGold/15 blur-3xl transition group-hover:bg-policeGold/25" />
+          <span className="clay-chip">Senior Secondary</span>
+          <h3 className="mt-5 font-display text-3xl font-black text-white">SS3 — WAEC &amp; NECO</h3>
+          <p className="mt-3 max-w-md text-sm font-medium leading-relaxed text-white/60">
             High-stakes exam preparation with past-question banks, timed objective drills,
             and structured revision notes.
           </p>
-          <span className="mt-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-policeGold transition group-hover:gap-3">
-            Explore SS3 Track <ArrowRight size={15} />
+          <span className="mt-6 inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-policeGold transition group-hover:gap-3">
+            Explore SS3 Track <ArrowRight size={15} aria-hidden="true" />
           </span>
         </Link>
       </section>
@@ -435,20 +459,20 @@ export default function HomePage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-xl space-y-3">
             <p className="section-eyebrow">Scholar Milestones</p>
-            <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display text-3xl font-black tracking-tight text-white sm:text-4xl">
               Earn 5 Achievement Badges
             </h2>
-            <p className="text-sm leading-relaxed text-white/55">
+            <p className="text-sm font-medium leading-relaxed text-white/60">
               Badges unlock automatically as you practice — based on your points, streaks,
               and accuracy.
             </p>
           </div>
           <Link href="/practice" className="btn-ghost w-fit text-xs">
-            Start a practice run <ArrowRight size={15} />
+            Start a practice run <ArrowRight size={15} aria-hidden="true" />
           </Link>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {milestones.map((badge, index) => (
             <motion.div
               key={badge.label}
@@ -456,39 +480,40 @@ export default function HomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-40px" }}
               transition={{ duration: 0.35, delay: index * 0.04 }}
-              className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-center backdrop-blur"
+              className="clay-card-soft relative overflow-hidden rounded-[1.45rem] p-4 text-center transition-transform duration-200 hover:-translate-y-1"
             >
-              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-policeGold/25 bg-gradient-to-br from-policeGold/20 to-amber-600/5">
-                <badge.icon size={19} className={badge.tone} />
+              <div className="clay-icon mx-auto mb-3 h-12 w-12 rounded-full border-policeGold/25 bg-gradient-to-br from-policeGold/25 to-amber-600/10">
+                <badge.icon size={19} className={badge.tone} aria-hidden="true" />
               </div>
-              <h3 className="font-heading text-sm font-bold text-white">{badge.label}</h3>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-white/45">{badge.rule}</p>
-              <Lock size={11} className="absolute right-3 top-3 text-white/15" />
+              <h3 className="font-heading text-sm font-extrabold text-white">{badge.label}</h3>
+              <p className="mt-1.5 text-[10px] font-medium leading-relaxed text-white/50">{badge.rule}</p>
+              <Lock size={11} className="absolute right-3 top-3 text-white/15" aria-hidden="true" />
             </motion.div>
           ))}
         </div>
       </section>
 
       {/* ── FINAL CTA ── */}
-      <section className="relative overflow-hidden rounded-[2rem] border border-policeGold/25 bg-gradient-to-br from-aurora-cobalt/25 via-ink-800/80 to-ink-950 p-7 text-center shadow-aurora sm:p-12">
-        <div className="absolute inset-x-0 top-0 h-px aurora-line" />
-        <div className="pointer-events-none absolute -left-16 -top-20 h-56 w-56 rounded-full bg-aurora-cobalt/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -right-10 h-56 w-56 rounded-full bg-policeGold/15 blur-3xl" />
-        <p className="section-eyebrow">Ready when you are</p>
-        <h2 className="mx-auto mt-3 max-w-2xl font-display text-3xl font-bold leading-tight text-white sm:text-4xl">
-          Your next exam starts with today&apos;s practice.
-        </h2>
-        <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-white/60">
-          Pick a subject, run a timed drill, review your notes, or open the Arena — your
-          saved nickname keeps every score and try history together.
-        </p>
-        <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link href="/practice" className="btn-gold w-full sm:w-auto">
-            Start practicing <ArrowRight size={17} />
-          </Link>
-          <Link href="/drill" className="btn-ghost w-full sm:w-auto">
-            <Zap size={17} className="text-policeGold" /> Open the Arena
-          </Link>
+      <section className="clay-surface relative overflow-hidden p-7 text-center sm:p-12">
+        <div className="pointer-events-none absolute -left-16 -top-20 h-56 w-56 rounded-full bg-aurora-cobalt/30 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -right-10 h-56 w-56 rounded-full bg-policeGold/20 blur-3xl" />
+        <div className="relative">
+          <p className="section-eyebrow justify-center">Ready when you are</p>
+          <h2 className="mx-auto mt-3 max-w-2xl font-display text-3xl font-black leading-tight text-white sm:text-4xl">
+            Your next exam starts with today&apos;s practice.
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm font-medium leading-relaxed text-white/60">
+            Pick a subject, run a timed drill, review your notes, or open the Arena — your
+            saved nickname keeps every score and try history together.
+          </p>
+          <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link href="/practice" className="btn-gold w-full sm:w-auto">
+              Start practicing <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+            <Link href="/drill" className="btn-ghost w-full sm:w-auto">
+              <Zap size={17} className="text-policeGold" aria-hidden="true" /> Open the Arena
+            </Link>
+          </div>
         </div>
       </section>
     </div>

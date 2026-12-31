@@ -1,0 +1,21 @@
+{
+  "name": "scholars-arena-demo-video",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "remotion studio",
+    "render": "remotion render ScholarsArenaDemo out/scholars-arena-demo.mp4",
+    "still": "remotion still ScholarsArenaDemo out/scholars-arena-poster.png --frame=420"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.551",
+    "@remotion/transitions": "4.0.551",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "typescript": "5.7.3"
+  }
+}

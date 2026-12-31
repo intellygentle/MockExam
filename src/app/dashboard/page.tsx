@@ -173,17 +173,16 @@ export default function DashboardPage() {
   if (!loading && !studentName) {
     return (
       <div className="max-w-3xl mx-auto text-center space-y-8 py-10">
-        <div className="inline-flex p-6 bg-white/5 rounded-full">
-          <User size={56} className="text-white/40" />
+        <div className="clay-icon mx-auto h-24 w-24 rounded-[2rem] text-white/50">
+          <User size={56} />
         </div>
         <div>
-          <h1 className="text-4xl font-heading font-bold text-white mb-3">My Progress</h1>
+          <h1 className="text-4xl font-heading font-black text-white mb-3">My Progress</h1>
           <p className="text-white/60 text-lg max-w-md mx-auto">
             Enter your nickname on the Practice page to start tracking your stats!
           </p>
         </div>
-        <Link href="/practice"
-          className="inline-flex items-center gap-2 bg-policeGold text-policeBlue font-bold px-8 py-4 rounded-xl hover:brightness-110 transition text-lg">
+        <Link href="/practice" className="btn-gold text-base">
           Go to Practice <ArrowRight size={20} />
         </Link>
       </div>
@@ -194,11 +193,11 @@ export default function DashboardPage() {
     <div className="max-w-4xl mx-auto space-y-8 pb-12">
       {/* ── HEADER ── */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center space-y-4">
-        <div className="inline-flex p-4 bg-gradient-to-br from-policeGold/25 to-amber-500/10 rounded-2xl border border-policeGold/25 shadow-[0_0_40px_rgba(246,196,83,0.14)]">
-          <BarChart3 size={40} className="text-policeGold" />
+        <div className="clay-icon mx-auto h-20 w-20 rounded-[1.6rem] text-policeGold">
+          <BarChart3 size={38} />
         </div>
-        <p className="section-eyebrow">Your learning dashboard</p>
-        <h1 className="text-4xl sm:text-5xl font-heading font-bold tracking-tight">
+        <p className="section-eyebrow justify-center">Your learning dashboard</p>
+        <h1 className="text-4xl sm:text-5xl font-heading font-black tracking-tight">
           My <span className="text-gradient-gold">Progress</span>
         </h1>
         <div className="flex items-center justify-center gap-3 flex-wrap">
@@ -231,8 +230,7 @@ export default function DashboardPage() {
               Complete your first practice session to see your stats, badges, and progress here!
             </p>
           </div>
-          <Link href="/practice"
-            className="inline-flex items-center gap-2 bg-policeGold text-policeBlue font-bold px-8 py-4 rounded-xl hover:brightness-110 transition">
+          <Link href="/practice" className="btn-gold">
             Start Practicing <ArrowRight size={20} />
           </Link>
         </motion.div>
@@ -241,25 +239,33 @@ export default function DashboardPage() {
           {/* ── OVERALL STATS CARDS ── */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
             className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-gradient-to-br from-policeGold/10 via-white/[0.04] to-transparent rounded-2xl p-5 border border-policeGold/20 text-center">
-              <BrainCircuit size={24} className="text-policeGold mx-auto mb-2" />
-              <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Questions Answered</p>
-              <p className="text-3xl font-bold text-white">{totalAnswered}</p>
+            <div className="clay-card-soft rounded-[1.5rem] p-5 text-center">
+              <span className="clay-icon mx-auto mb-2 h-10 w-10 rounded-xl text-policeGold">
+                <BrainCircuit size={21} />
+              </span>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-white/50 mb-1">Questions Answered</p>
+              <p className="text-3xl font-black text-white">{totalAnswered}</p>
             </div>
-            <div className="bg-gradient-to-br from-emerald-500/10 via-white/[0.04] to-transparent rounded-2xl p-5 border border-emerald-400/20 text-center">
-              <CheckCircle size={24} className="text-policeGreen mx-auto mb-2" />
-              <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Correct</p>
-              <p className="text-3xl font-bold text-policeGreen">{totalCorrect}</p>
+            <div className="clay-card-soft rounded-[1.5rem] p-5 text-center">
+              <span className="clay-icon mx-auto mb-2 h-10 w-10 rounded-xl text-policeGreen">
+                <CheckCircle size={21} />
+              </span>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-white/50 mb-1">Correct</p>
+              <p className="text-3xl font-black text-policeGreen">{totalCorrect}</p>
             </div>
-            <div className="bg-gradient-to-br from-sky-500/10 via-white/[0.04] to-transparent rounded-2xl p-5 border border-sky-400/20 text-center">
-              <Target size={24} className={`mx-auto mb-2 ${getAccuracyColor(overallAccuracy)}`} />
-              <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Accuracy</p>
-              <p className={`text-3xl font-bold ${getAccuracyColor(overallAccuracy)}`}>{overallAccuracy}%</p>
+            <div className="clay-card-soft rounded-[1.5rem] p-5 text-center">
+              <span className="clay-icon mx-auto mb-2 h-10 w-10 rounded-xl">
+                <Target size={21} className={getAccuracyColor(overallAccuracy)} />
+              </span>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-white/50 mb-1">Accuracy</p>
+              <p className={`text-3xl font-black ${getAccuracyColor(overallAccuracy)}`}>{overallAccuracy}%</p>
             </div>
-            <div className="bg-gradient-to-br from-violet-500/10 via-white/[0.04] to-transparent rounded-2xl p-5 border border-violet-400/20 text-center">
-              <Award size={24} className="text-policeGold mx-auto mb-2" />
-              <p className="text-[10px] uppercase tracking-widest text-white/50 mb-1">Badges Earned</p>
-              <p className="text-3xl font-bold text-policeGold">{allBadges.length}</p>
+            <div className="clay-card-soft rounded-[1.5rem] p-5 text-center">
+              <span className="clay-icon mx-auto mb-2 h-10 w-10 rounded-xl text-policeGold">
+                <Award size={21} />
+              </span>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-white/50 mb-1">Badges Earned</p>
+              <p className="text-3xl font-black text-policeGold">{allBadges.length}</p>
             </div>
           </motion.div>
 
@@ -347,10 +353,10 @@ export default function DashboardPage() {
                   const passed = pct >= 60;
                   return (
                     <div key={session.id}
-                      className={`flex items-center justify-between rounded-xl border px-4 py-3 transition ${
+                      className={`flex items-center justify-between rounded-[1.2rem] border-2 px-4 py-3 transition ${
                         idx === 0
-                          ? "bg-policeGold/5 border-policeGold/20"
-                          : "bg-white/5 border-white/10 hover:border-white/20"
+                          ? "border-policeGold/25 bg-policeGold/10"
+                          : "clay-card-soft border-transparent hover:border-white/15"
                       }`}>
                       <div className="flex items-center gap-3 min-w-0">
                         <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
@@ -410,12 +416,10 @@ export default function DashboardPage() {
 
           {/* ── CTA ── */}
           <div className="flex flex-col sm:flex-row gap-4">
-            <Link href="/practice"
-              className="flex-1 flex items-center justify-center gap-2 bg-policeGold text-policeBlue font-bold py-4 rounded-xl hover:brightness-110 transition">
+            <Link href="/practice" className="btn-gold flex-1 py-4">
               <BookOpen size={20} /> Continue Practicing
             </Link>
-            <Link href="/leaderboard"
-              className="flex-1 flex items-center justify-center gap-2 bg-white/10 text-white font-bold py-4 rounded-xl hover:bg-white/20 transition border border-white/10">
+            <Link href="/leaderboard" className="btn-ghost flex-1 py-4">
               <Trophy size={20} /> View Leaderboard
             </Link>
           </div>
